@@ -1,6 +1,7 @@
 /* The receiver's page: looks what is waiting, picks it up on the one tap, decrypts and checks it, and has it deleted. */
 
 import { $, ask, problem, title, token, wait } from './api.js';
+import { count } from './count.js';
 import { newToken } from './shared/crypto.js';
 import { readLabel, unpack } from './shared/parcel.js';
 import { Refused } from './shared/problems.js';
@@ -65,6 +66,7 @@ async function take() {
   name = got.name;
   blob = new Blob([got.bytes], { type: got.type });
   await show();
+  count('item_picked_up');
 }
 
 function failed(e) {

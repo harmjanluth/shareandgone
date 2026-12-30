@@ -1,10 +1,13 @@
 /* The sender's page: shows the QR code, and says when it was picked up. */
 
 import { $, ask, title, token } from './api.js';
+import { count } from './count.js';
 import qrcode from './vendor/qrcode.js';
 
 const link = `${location.origin}/p#${token()}`;
 const opened = Date.now();
+// Everything that is sent ends up here, from the site and from both Share menus. Reloading or coming back is not sending again.
+let counted = performance.getEntriesByType('navigation')[0]?.type !== 'navigate';
 let over = false, taken = false, expires = 0, skew = 0, timer;
 
 function end(head, lead) {
@@ -28,6 +31,8 @@ async function look() {
       $('ready').hidden = true;
       $('again').hidden = false;
     } else if (info.state === 'ready') {
+      if (!counted) count('item_sent');
+      counted = true;
       expires = info.expires;
       skew = info.now - Date.now();
       const minutes = Math.max(1, Math.round((expires - info.now) / 60000));
@@ -67,7 +72,7 @@ $('copy').onclick = async () => {
 };
 $('cancel').onclick = async () => {
   $('cancel').disabled = true;
-  try { await ask('/api/done'); end('Deleted', 'Nobody can pick it up any more.'); }
+  try { await ask('/api/done'); end('Deleted', 'Nobody can pick it up any more.'); count('item_deleted'); }
   catch { $('cancel').disabled = false; $('cancel').textContent = 'That didn’t work. Try again'; }
 };
 

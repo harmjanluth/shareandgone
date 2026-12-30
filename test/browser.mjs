@@ -22,6 +22,7 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const errors = [];
 async function person(options) {
   const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], ...options });
+  await context.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })); // tests aren't visitors
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 4|ERR_|Failed to fetch/.test(m.text())) errors.push(m.text()); });

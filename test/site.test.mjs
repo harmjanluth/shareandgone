@@ -71,3 +71,16 @@ test('borrowed code is exactly what its makers published', async () => {
   assert.equal(await read('public/vendor/fflate.js'), await read('node_modules/fflate/esm/browser.js'));
   assert.equal(await read('public/vendor/qrcode.js'), await read('node_modules/qrcode-generator/dist/qrcode.mjs'));
 });
+
+test('the one script from elsewhere is pinned, and may only be loaded and only send to its own address', async (t) => {
+  const { base } = await start(t);
+  for (const path of ['/', '/s', '/p']) {
+    const res = await fetch(base + path), page = await res.text();
+    const outside = page.match(/<script[^>]+src="https?:[^>]+>/g);
+    assert.equal(outside.length, 1, path);
+    assert.match(outside[0], /integrity="sha384-[\w+/]{64}" crossorigin="anonymous"/);
+    assert.match(res.headers.get('content-security-policy'), /script-src 'self' https:\/\/tomtally\.com\/tomtally\.js; connect-src 'self' https:\/\/tomtally\.com\/mark;/);
+  }
+  // The address of a page that doesn't exist can be a broken pickup link, so nothing is counted there.
+  assert.doesNotMatch(await (await fetch(base + '/p%23token')).text(), /tomtally/);
+});

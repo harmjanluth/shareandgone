@@ -37,6 +37,17 @@ has been opened once.
   documents that can run something, by looking at the bytes. The receiver's browser repeats them, so a sender can't skip them.
   A PDF with a password can't be looked into.
 
+## Counting visits
+
+Visits and taps are counted by [Tomtally](https://tomtally.com/privacy). A script from another site could read what you type and the
+key in your link, so this one can't change unnoticed: [views/parts/counting.html](views/parts/counting.html) holds the fingerprint
+of the version that was read, and browsers refuse any other. That version sends the page (`/`, `/s` or `/p`, never the part after
+the `#`), the names of events, and the hostname when someone follows a link to another site. The events are in the `data-tally`
+attributes and the calls to `count()`, and never say what was sent.
+
+When Tomtally changes its script, counting stops until someone has read the new version and updated the fingerprint. `npm run check-live`
+says so. To get the new one: `curl -s https://tomtally.com/tomtally.js | openssl dgst -sha384 -binary | base64`.
+
 ## Check it yourself
 
 The foot of the page shows which version is online. You need Git, Node.js 26 and the GitHub CLI.

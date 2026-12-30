@@ -1,6 +1,7 @@
 /* The home page: paste, type, choose or drop something, and it is on its way. */
 
 import { $, problem } from './api.js';
+import { count } from './count.js';
 import { sendParcel } from './send.js';
 import { MAX_BYTES, PROBLEMS, Refused } from './shared/problems.js';
 
@@ -20,12 +21,16 @@ function working(on) {
 async function sendIt(blob, name = blob.name ?? '') {
   if (busy) return;
   problem();
-  if (blob.size > MAX_BYTES) return complain(PROBLEMS[413]); // before reading it all
+  if (blob.size > MAX_BYTES) { // before reading it all
+    count('send_failed', { reason: 413 });
+    return complain(PROBLEMS[413]);
+  }
   working(true);
   try {
     location.href = await sendParcel(new Uint8Array(await blob.arrayBuffer()), name);
   } catch (e) {
     if (e.status === 400) $('text').focus();
+    count('send_failed', { reason: e instanceof Refused ? e.status : 'connection' });
     complain(e instanceof Refused ? e.message : 'No connection. Check your internet and try again.');
   } finally { working(false); }
 }
@@ -89,6 +94,7 @@ addEventListener('beforeinstallprompt', (e) => {
   $('install-how').hidden = true;
 });
 $('install').firstElementChild.onclick = async () => { await prompt?.prompt(); };
+addEventListener('appinstalled', () => count('app_installed'));
 if (matchMedia('(display-mode: standalone)').matches) $('phones').hidden = $('quick').hidden = true;
 
 // Encrypts what Android's share menu sends, on the phone itself. Without it the server does that.
@@ -97,7 +103,9 @@ navigator.serviceWorker?.register('/sw.js', { type: 'module' }).catch(() => {});
 // A share menu that failed sends people here, with the reason.
 const code = new URLSearchParams(location.search).get('problem');
 if (code) {
-  complain(Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : PROBLEMS[500]);
+  const known = Object.hasOwn(PROBLEMS, code) ? code : 500;
+  count('send_failed', { reason: Number(known) });
+  complain(PROBLEMS[known]);
   history.replaceState(null, '', '/');
 }
 

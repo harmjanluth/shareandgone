@@ -19,6 +19,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{NAME}}","url":"{{ORIGIN}}/","description":"Send text, an image or a file once, with a QR code or a link. After one pickup it is deleted.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
 {{> assets}}
 <script src="/home.js" type="module"></script>
+{{> counting}}
 </head>
 <body>
 <main class="page" id="top">
@@ -26,13 +27,13 @@
 <h1 class="huge"><span>Share it once.</span> <span>Then it’s gone.</span></h1>
 <p class="lead">Send text, an image or a file with a QR code or a link. One pickup, then it’s deleted. Free, no account.</p>
 <p class="notice" id="problem" role="alert" hidden></p>
-<button class="action big" id="paste" type="button">Paste and send</button>
+<button class="action big" id="paste" type="button" data-tally="send_start" data-tally-method="paste">Paste and send</button>
 <form id="form">
 <label for="text">Or type something</label>
 <textarea id="text" autocomplete="off"></textarea>
 <div class="row">
-<button class="action secondary" type="submit">Send text</button>
-<button class="action secondary" type="button" id="choose">Choose a file</button>
+<button class="action secondary" type="submit" data-tally="send_start" data-tally-method="text">Send text</button>
+<button class="action secondary" type="button" id="choose" data-tally="send_start" data-tally-method="file">Choose a file</button>
 <input type="file" id="file" accept="{{EXTENSIONS}}" hidden>
 </div>
 </form>
@@ -69,7 +70,7 @@
 <h3>Quick start for iPhone</h3>
 <ol class="steps">
 <li>Open this page in Safari and tap the button.
-<p><a class="action" href="/send.shortcut">Add the iPhone shortcut</a></p></li>
+<p><a class="action" href="/send.shortcut" data-tally="shortcut_download">Add the iPhone shortcut</a></p></li>
 <li>Your iPhone downloads a small file. Open it from Safari’s downloads, or in the <strong>Files</strong> app under <strong>Downloads</strong>.</li>
 <li>The Shortcuts app opens. Tap <strong>Add Shortcut</strong>.</li>
 <li>Now try it. Open a photo, tap <strong>Share</strong>, scroll down and tap <strong>{{NAME}}</strong>.</li>
@@ -97,6 +98,7 @@
 <p><strong>Once it’s picked up,</strong> it’s deleted from the server. There is no copy and no backup. Only if the receiver’s connection drops, they get two minutes to try again before it’s deleted.</p>
 <p><strong>If nobody comes,</strong> it’s deleted after one hour.</p>
 <p><strong>What stays a little longer:</strong> technical logs with IP address, browser, time and page, for one day. Never what you sent, and never your link.</p>
+<p><strong>What we count:</strong> visits and taps, such as “something was sent”. <a class="link" href="https://tomtally.com/privacy">Tomtally</a> does that for us, without cookies and without keeping your IP address. It never gets what you send, its name or your link. Do Not Track is respected.</p>
 </section>
 
 <section class="block" id="questions">
