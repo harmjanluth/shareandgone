@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { CRC32C } from '@google-cloud/storage';
+import { PassThroughClient } from 'google-auth-library';
 
 test('bucket: one winner, retry by the winner, sweep', async (t) => {
   const objects = new Map();
@@ -44,7 +45,7 @@ test('bucket: one winner, retry by the winner, sweep', async (t) => {
   t.after(() => { fake.closeAllConnections(); fake.close(); });
   process.env.STORAGE_EMULATOR_HOST = `http://127.0.0.1:${fake.address().port}`;
   const { bucketStore } = await import('../server/store.mjs');
-  const store = await bucketStore('b');
+  const store = await bucketStore('b', { projectId: 'p', authClient: new PassThroughClient() });
   const bytes = Buffer.from([0, 255, 13, 10, 7]);
   await store.put('x', bytes, { label: 'L', size: 5, expires: 1000 });
   assert.deepEqual(await store.info('x'), { label: 'L', size: 5, expires: 1000, claim: undefined, claimedAt: undefined });

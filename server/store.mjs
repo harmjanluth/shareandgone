@@ -31,9 +31,10 @@ export function memoryStore() {
   };
 }
 
-export async function bucketStore(name) {
+/** `options` go to Google's library; only the tests need them. */
+export async function bucketStore(name, options) {
   const { Storage } = await import('@google-cloud/storage');
-  const bucket = new Storage({ retryOptions: { autoRetry: true, maxRetries: 4 } }).bucket(name);
+  const bucket = new Storage({ retryOptions: { autoRetry: true, maxRetries: 4 }, ...options }).bucket(name);
   const missing = (e) => { if (e.code === 404) return null; throw e; };
   const parse = (m) => {
     const c = m.metadata ?? {};
