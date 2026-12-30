@@ -72,7 +72,7 @@ $('copy').onclick = async () => {
 };
 $('cancel').onclick = async () => {
   $('cancel').disabled = true;
-  try { await ask('/api/done'); end('Deleted', 'Nobody can pick it up any more.'); count('item_deleted'); }
+  try { await ask('/api/done'); end('Deleted', 'Nobody can pick it up any more.'); }
   catch { $('cancel').disabled = false; $('cancel').textContent = 'That didn’t work. Try again'; }
 };
 

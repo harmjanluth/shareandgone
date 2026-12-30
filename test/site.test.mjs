@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { EXTENSIONS } from '../public/shared/kinds/types.js';
 import { buildShortcut } from '../scripts/build-shortcut.mjs';
 import { createPages } from '../server/pages.mjs';
@@ -81,6 +81,10 @@ test('the one script from elsewhere is pinned, and may only be loaded and only s
     assert.match(outside[0], /integrity="sha384-[\w+/]{64}" crossorigin="anonymous"/);
     assert.match(res.headers.get('content-security-policy'), /script-src 'self' https:\/\/tomtally\.com\/tomtally\.js; connect-src 'self' https:\/\/tomtally\.com\/mark;/);
   }
+  // Only visits, sent and picked up are counted.
+  const code = await Promise.all([...(await readdir(new URL('../public', import.meta.url))).filter((f) => f.endsWith('.js')).map((f) => `public/${f}`), ...['home', 'sent', 'pickup'].map((v) => `views/${v}.html`)].map(read));
+  assert.deepEqual(code.join('').match(/\bcount\('[^)]*\)|data-tally/g), ["count('item_picked_up')", "count('item_sent')"]);
+  assert.match(await read('views/parts/counting.html'), /data-pageviews data-live="false" integrity/);
   // The address of a page that doesn't exist can be a broken pickup link, so nothing is counted there.
   assert.doesNotMatch(await (await fetch(base + '/p%23token')).text(), /tomtally/);
 });
