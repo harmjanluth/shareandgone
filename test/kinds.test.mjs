@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import { cleanName, identify } from '../public/shared/kinds/index.js';
+import { MAX_BYTES } from '../public/shared/problems.js';
 
 /* ------------------------------------------------------------ made up files */
 
@@ -121,8 +122,7 @@ test('damaged files never crash the check', () => {
 });
 
 test('the largest awkward files are checked quickly', () => {
-  const MB20 = 20 * 1024 * 1024;
-  const fill = (start, s) => { const b = Buffer.alloc(MB20, s); b.write(start, 0, 'latin1'); return b; };
+  const fill = (start, s) => { const b = Buffer.alloc(MAX_BYTES, s); b.write(start, 0, 'latin1'); return b; };
   for (const [name, b] of [['x.pdf', fill('%PDF-1.7\n', 'stream endstream ')], ['x.pdf', fill('%PDF-1.7\n', '#61 obj ')], ['x.csv', fill('a', '=a')], ['x.csv', fill('a', '=a|')], ['x.docx', fill('PK\x03\x04', 'PK\x05\x06')], ['x.txt', fill('a', '{')]]) {
     const from = performance.now();
     identify(b, name);

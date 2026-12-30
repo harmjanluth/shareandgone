@@ -21,7 +21,7 @@ else
 fi
 
 g run deploy "$SERVICE" "${WHAT[@]}" --region="$REGION" --service-account="$RUNNER" --allow-unauthenticated \
-  --memory=1Gi --concurrency=80 --max-instances=5 --timeout=300 \
+  --memory=2Gi --concurrency=80 --max-instances=5 --timeout=300 \
   --set-env-vars="^|^BUCKET=$BUCKET|BASE_URL=$BASE_URL|APP_NAME=$APP_NAME"
 
 # Deletes what is over, every minute.

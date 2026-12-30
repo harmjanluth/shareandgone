@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTENSIONS, MIME_TYPES } from '../public/shared/kinds/types.js';
-import { Refused } from '../public/shared/problems.js';
+import { MAX_SIZE, Refused } from '../public/shared/problems.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -25,6 +25,7 @@ export function createPages(site) {
   const words = {
     NAME: site.name,
     ORIGIN: site.origin,
+    MAX_SIZE,
     EXTENSIONS: EXTENSIONS.join(','),
     ANDROID_ACCEPTS: JSON.stringify([...MIME_TYPES, ...EXTENSIONS]),
     VERSION: site.version && site.source

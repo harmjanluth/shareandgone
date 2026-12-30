@@ -19,6 +19,12 @@ import { isDead } from './store.mjs';
 
 const JSON_TYPE = 'application/json';
 const BYTES_TYPE = 'application/octet-stream';
+
+/* How much may pass through at the same time. Measured: an item that is only stored takes about 3 times its size in memory,
+   one that is also checked and encrypted here about 6 times. So the second counts double, and all of it fits in 2 GB. */
+const MAX_BUSY_BYTES = 400 * 1024 * 1024;
+const PACKING = 2;
+
 const FORM_ROOM = 64 * 1024; // what a form adds around the file in it
 
 const SECURITY_HEADERS = {
@@ -32,7 +38,7 @@ const SECURITY_HEADERS = {
 
 export function createApp({
   store, baseUrl, name = 'Share and gone', version, source, now = Date.now,
-  ttlMs = 60 * 60 * 1000, maxBytes = MAX_BYTES, maxBusyBytes = 8 * maxBytes, sendsPerMinute = 30, looksPerMinute = 1200,
+  ttlMs = 60 * 60 * 1000, maxBytes = MAX_BYTES, maxBusyBytes = MAX_BUSY_BYTES, sendsPerMinute = 30, looksPerMinute = 1200,
 }) {
   const pages = createPages({ name, origin: baseUrl ?? '', version, source });
   const limit = perMinute(now);
@@ -42,11 +48,11 @@ export function createApp({
   /* ---------------------------------------------------------------- sending */
 
   /** Reads what is sent, within the limits for size, number and memory, and gives it to `work`. */
-  function receive(req, max, work) {
+  function receive(req, max, work, weight = 1) {
     limit(req, 'send', sendsPerMinute);
     const length = Number(req.headers['content-length']);
     // Without a length it could be anything, so count the maximum.
-    return withRoom(length >= 0 ? Math.min(length, max) : max, async () => work(await bodyOf(req, max)));
+    return withRoom(weight * (length >= 0 ? Math.min(length, max) : max), async () => work(await bodyOf(req, max)));
   }
 
   async function keep({ id, label, sealed }) {
@@ -82,7 +88,7 @@ export function createApp({
   }
 
   async function dropFromIphone(req, res) {
-    const to = await pageAfter(() => receive(req, maxBytes, (body) => packAndKeep(body, nameFrom(req))));
+    const to = await pageAfter(() => receive(req, maxBytes, (body) => packAndKeep(body, nameFrom(req)), PACKING));
     send(res, 200, origin(req) + to, 'text/plain; charset=utf-8');
   }
 
@@ -92,7 +98,7 @@ export function createApp({
         .catch(() => { throw new Refused(400); });
       const { bytes, name } = await contentOfShare(form);
       return packAndKeep(bytes, name);
-    })));
+    }, PACKING)));
   }
 
   /* ------------------------------------------------------------- picking up */
@@ -192,7 +198,7 @@ export function createApp({
     try { await handle(req, res); }
     catch (e) { await explain(e, req, res); }
   });
-  server.requestTimeout = 280_000; // a slow phone may take minutes for 20 MB; Cloud Run itself stops at 300 seconds
+  server.requestTimeout = 280_000; // a slow phone may take minutes for a large file; Cloud Run itself stops at 300 seconds
   server.headersTimeout = 20_000;
   return server;
 }

@@ -141,12 +141,12 @@ test('looking has a limit too, separate from sending', async (t) => {
 
 test('too much at once is refused, and there is room again afterwards', async (t) => {
   const { base, put, receive, send } = await start(t, { maxBytes: 1024 * 1024, maxBusyBytes: 2 * 1024 * 1024, sendsPerMinute: 1000 });
-  // Two uploads that stall half way fill the room exactly.
-  const stalled = await Promise.all([1, 2].map(() => raw(base, 'POST /api/drop HTTP/1.1\r\nHost: x\r\nContent-Length: 1048576\r\n\r\nabc')));
+  // An upload that is encrypted here counts double, so one that stalls half way fills the room exactly.
+  const stalled = await raw(base, 'POST /api/drop HTTP/1.1\r\nHost: x\r\nContent-Length: 1048576\r\n\r\nabc');
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(await status(put(await pack(Buffer.alloc(1000 * 1000, 65)))), 503);
   // Whoever leaves half way doesn't keep a place occupied.
-  for (const s of stalled) s.destroy();
+  stalled.destroy();
   await new Promise((r) => setTimeout(r, 50));
   assert.equal((await receive(await send('still works'))).text, 'still works');
 });
