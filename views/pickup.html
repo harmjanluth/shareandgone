@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Something for you: {{NAME}}</title>
+<meta name="description" content="Open it and pick it up. It works once, then it is gone.">
+<meta property="og:title" content="Something for you: {{NAME}}">
+<meta property="og:description" content="Open it and pick it up. It works once, then it is gone.">
+<meta property="og:image" content="{{ORIGIN}}/icon-512.png?2">
+<meta name="robots" content="noindex">
+{{> assets}}
+<script src="/pickup.js" type="module"></script>
+</head>
+<body>
+<main class="page">
+{{> header}}
+<h1 id="title" tabindex="-1" aria-live="polite">One moment…</h1>
+<p class="lead" id="lead"></p>
+<p class="notice" id="problem" role="alert" hidden></p>
+<button class="action big" id="copy" type="button" hidden>Copy</button>
+<p id="other" class="room" hidden><button class="link" id="share-file" type="button">Save or share another way</button></p>
+<div class="got" id="got" hidden></div>
+<p id="save" hidden><a class="link" id="save-link">Save the image</a></p>
+<p id="again" hidden><a class="link" href="/">Send something yourself</a></p>
+{{> footer}}
+</main>
+</body>
+</html>

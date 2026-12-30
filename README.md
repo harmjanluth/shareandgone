@@ -1,0 +1,90 @@
+# Share and gone
+
+Send text, an image or a document, get a QR code, one person picks it up, then it is deleted. It runs at
+[shareandgone.com](https://shareandgone.com).
+
+This page explains how it works, what you have to trust, and how to check that yourself.
+
+## How it works
+
+1. **The sender's browser** checks what is sent, makes a random token, and encrypts the content and its label (kind, name, size)
+   with a key made from that token.
+2. **The server** gets the encrypted bytes and an id, which is a hash of the token. It keeps them for at most an hour.
+3. **The link** is `/p#token`. Browsers never send the part after the `#` to a server, so the server doesn't see the token.
+4. **The receiver's browser** finds the item by its id. Opening the link only looks. The tap on Copy or Download uses the one
+   pickup, decrypts, checks the content again, and tells the server to delete it.
+
+The encryption is AES-256-GCM, with a key derived by HKDF-SHA-256, using the Web Crypto of the browser. All of it is in
+[public/shared/crypto.js](public/shared/crypto.js).
+
+| Sent from | Encrypted by |
+|---|---|
+| The website | the browser |
+| Android's Share menu | the phone, in the [service worker](public/sw.js) |
+| iPhone's Share menu: links and texts up to 20,000 characters | the browser, which the shortcut opens |
+| iPhone's Share menu: photos, files and longer texts | **the server**, on arrival, because Apple's Shortcuts can't encrypt |
+
+There is one more exception: an app that was installed on Android before the service worker existed uses the server too, until it
+has been opened once.
+
+## What you have to trust
+
+- **That the pages are the ones in this repository.** They do the encrypting, so this is what matters most, and you can check it.
+- **For the exceptions in the table: that the server runs this code.** You can check that GitHub built the image from this source.
+  You can't check from outside that this image is the one running. No website can prove that without special hardware.
+- **Even so, the server sees** when something is sent and picked up, how large it is, and the IP addresses. Logs are kept for one day.
+- **It is not a virus scanner.** The checks in [public/shared/kinds](public/shared/kinds/index.js) refuse programs, archives and
+  documents that can run something, by looking at the bytes. The receiver's browser repeats them, so a sender can't skip them.
+  A PDF with a password can't be looked into.
+
+## Check it yourself
+
+The foot of the page shows which version is online. You need Git, Node.js 26 and the GitHub CLI.
+
+Compare every page and script of the live site with the source of that version:
+
+```sh
+git clone https://github.com/harmjanluth/shareandgone && cd shareandgone
+git checkout "$(curl -s https://shareandgone.com/version.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')"
+npm run check-live
+```
+
+Check that GitHub built the image from that same commit:
+
+```sh
+gh attestation verify "oci://ghcr.io/harmjanluth/shareandgone:$(git rev-parse HEAD)" --repo harmjanluth/shareandgone
+```
+
+`public/send.shortcut`, the iPhone shortcut, is signed by Apple and can't be read directly. After adding it, open it in the
+Shortcuts app to see its steps, and compare them with [scripts/build-shortcut.mjs](scripts/build-shortcut.mjs).
+
+## Where everything is
+
+| Folder | What it does |
+|---|---|
+| `public/shared/` | Runs in the browser and on the server: encryption, packing and unpacking, the file checks, the error messages |
+| `public/` | The scripts of each page, styles, icons and the service worker. `vendor/` is borrowed code, compared with the original by a test |
+| `views/` | The HTML pages. `views/parts/` is what they share |
+| `server/` | `app.mjs` the API, `store.mjs` the storage, `limits.mjs` against overuse, `pages.mjs` the pages, `main.mjs` starts it |
+| `scripts/` | The iPhone shortcut, the live check, and putting it online |
+| `test/` | The tests |
+
+What can be sent is listed once, in `public/shared/kinds/types.js`. The home page also describes it in words.
+
+## Working on it
+
+- `npm ci`, then `npm start` runs it on http://localhost:8080 with everything in memory.
+- `npm test` checks the encryption, the file checks, the server and the storage. `npm run test:browser` walks the whole road in Chrome.
+- Settings for the server: `PORT`, `APP_NAME`, `BASE_URL`, `BUCKET` (without it: memory), `TTL_MINUTES` (60).
+- The home page promises what happens to the data. If you change the hour, the retry time, the clean-up or the log retention,
+  change that text too.
+
+## Putting it online
+
+It runs on Cloud Run in the Netherlands, with one bucket.
+
+1. Once: `ACCOUNT=… PROJECT=… ./scripts/setup.sh`.
+2. After a change to the shortcut, the name or the address: `npm run shortcut -- https://example.com "Name"`, on a Mac, and commit
+   the result. People must then add it to their iPhone again.
+3. Tag a version: `git tag v1.2.3 && git push origin v1.2.3`. GitHub builds and signs it.
+4. `ACCOUNT=… PROJECT=… BASE_URL=https://example.com ./scripts/deploy.sh` checks the signature and puts that image online.

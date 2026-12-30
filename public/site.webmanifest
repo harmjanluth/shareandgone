@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "{{NAME}}",
+  "short_name": "{{NAME}}",
+  "description": "Send text, an image or a file once. After one pickup it is gone.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icon-192.png?2", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png?2", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png?2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "file", "accept": {{ANDROID_ACCEPTS}} }]
+    }
+  }
+}

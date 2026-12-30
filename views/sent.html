@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ready to pick up: {{NAME}}</title>
+<meta name="description" content="Scan the code to pick it up. It works once.">
+<meta property="og:title" content="Ready to pick up: {{NAME}}">
+<meta property="og:description" content="Scan the code to pick it up. It works once.">
+<meta property="og:image" content="{{ORIGIN}}/icon-512.png?2">
+<meta name="robots" content="noindex">
+{{> assets}}
+<script src="/sent.js" type="module"></script>
+</head>
+<body>
+<main class="page">
+{{> header}}
+<h1 id="title" tabindex="-1" aria-live="polite">Scan to pick it up</h1>
+<p class="lead" id="lead">It works once.</p>
+<div id="ready" hidden>
+<div class="qr" id="qr" role="img" aria-label="QR code with the pickup link"></div>
+<div class="row">
+<button class="action" id="share" type="button" hidden>Share link</button>
+<button class="action secondary" id="copy" type="button">Copy link</button>
+</div>
+<button class="link" id="cancel" type="button">Delete it now</button>
+</div>
+<p id="again" hidden><a class="action" href="/">Send something else</a></p>
+{{> footer}}
+</main>
+</body>
+</html>

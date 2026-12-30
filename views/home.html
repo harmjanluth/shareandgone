@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Share text, images and files once, by QR code | {{NAME}}</title>
+<meta name="description" content="Send text, an image or a file with a QR code or a link. The first person to pick it up gets it, then it’s deleted. Free, no app and no account.">
+<link rel="canonical" href="{{ORIGIN}}/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{NAME}}">
+<meta property="og:title" content="Share it once. Then it’s gone.">
+<meta property="og:description" content="Send text, an image or a file with a QR code or a link. One pickup, then it’s deleted. Free, no account.">
+<meta property="og:url" content="{{ORIGIN}}/">
+<meta property="og:image" content="{{ORIGIN}}/og.png?2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Share it once. Then it’s gone.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{NAME}}","url":"{{ORIGIN}}/","description":"Send text, an image or a file once, with a QR code or a link. After one pickup it is deleted.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}</script>
+{{> assets}}
+<script src="/home.js" type="module"></script>
+</head>
+<body>
+<main class="page" id="top">
+{{> header}}
+<h1 class="huge"><span>Share it once.</span> <span>Then it’s gone.</span></h1>
+<p class="lead">Send text, an image or a file with a QR code or a link. One pickup, then it’s deleted. Free, no account.</p>
+<p class="notice" id="problem" role="alert" hidden></p>
+<button class="action big" id="paste" type="button">Paste and send</button>
+<form id="form">
+<label for="text">Or type something</label>
+<textarea id="text" autocomplete="off"></textarea>
+<div class="row">
+<button class="action secondary" type="submit">Send text</button>
+<button class="action secondary" type="button" id="choose">Choose a file</button>
+<input type="file" id="file" accept="{{EXTENSIONS}}" hidden>
+</div>
+</form>
+<p id="status" class="small" aria-live="polite"></p>
+<p id="quick"><a class="link" href="#phones">On a phone? Put it in your Share menu</a></p>
+
+<div id="about">
+<section class="block">
+<h2 class="loud">Paste. Scan. Copy.</h2>
+<h3>1. Paste it, or choose a file</h3>
+<p>You get a QR code and a link right away. There’s nothing to install and nothing to sign up for.</p>
+<h3>2. Let someone scan it</h3>
+<p>Or send them the link. It opens in the browser of any recent phone or computer.</p>
+<h3>3. They pick it up, and it’s gone</h3>
+<p>Text and images go to their clipboard with one tap, files to their downloads. Then it’s off our server. The link stops working, and your screen shows that it was picked up.</p>
+</section>
+
+<section class="block">
+<h2 class="loud">From your phone to any other screen.</h2>
+<p>For the things you need over there, once:</p>
+<ul class="uses">
+<li>A long link you don’t want to retype</li>
+<li>A screenshot for the computer next to you</li>
+<li>A Wi-Fi password for a guest</li>
+<li>A PDF for the person across the table</li>
+</ul>
+<p>No emailing yourself. No chat that keeps it forever.</p>
+</section>
+
+<section class="block" id="phones">
+<h2 class="loud">Put it in your Share menu.</h2>
+<p>Set it up once, in about a minute. After that you can send from almost any app.</p>
+<section id="iphone">
+<h3>Quick start for iPhone</h3>
+<ol class="steps">
+<li>Open this page in Safari and tap the button.
+<p><a class="action" href="/send.shortcut">Add the iPhone shortcut</a></p></li>
+<li>Your iPhone downloads a small file. Open it from Safari’s downloads, or in the <strong>Files</strong> app under <strong>Downloads</strong>.</li>
+<li>The Shortcuts app opens. Tap <strong>Add Shortcut</strong>.</li>
+<li>Now try it. Open a photo, tap <strong>Share</strong>, scroll down and tap <strong>{{NAME}}</strong>.</li>
+<li>The first time, your iPhone asks if the shortcut may send this to our site. Choose <strong>Always Allow</strong>, so it won’t keep asking. Then the QR code appears.</li>
+</ol>
+<p><strong>Don’t see it in the Share menu?</strong> Scroll all the way down, tap <strong>Edit Actions</strong> and add {{NAME}} to your favourites. Still not there? Open the Shortcuts app, open {{NAME}}, tap the info button and turn on <strong>Show in Share Sheet</strong>.</p>
+<p><strong>No Shortcuts app?</strong> It’s made by Apple and free in the App Store.</p>
+</section>
+<section id="android">
+<h3>Quick start for Android</h3>
+<ol class="steps">
+<li>Open this page in Chrome.</li>
+<li><span id="install-how">Open the ⋮ menu, tap <strong>Add to Home screen</strong> and then <strong>Install</strong>.</span>
+<p id="install" hidden><button class="action" type="button">Install on Android</button></p></li>
+<li>Now try it. Open a photo, tap <strong>Share</strong> and choose <strong>{{NAME}}</strong>. The QR code appears.</li>
+</ol>
+<p><strong>Don’t see it in the Share menu?</strong> Tap <strong>More</strong> at the end of the row of apps. Just installed? Give it a minute. Did you choose <strong>Create shortcut</strong>? Add it again and choose <strong>Install</strong>, because a plain shortcut doesn’t show up in the Share menu.</p>
+</section>
+</section>
+
+<section class="block" id="data">
+<h2 class="loud">Gone means gone.</h2>
+<p><strong>Before it leaves your screen,</strong> your browser encrypts it. The key is in your link, and that part of a link never goes to our server. Anyone with the link can pick it up, so share it with care.</p>
+<p><strong>One exception:</strong> photos, files and very long texts from the iPhone Share menu. Apple’s Shortcuts app can’t encrypt, so our server does that the moment they arrive, and doesn’t keep the key. Rather not? Choose the photo or file on this page instead.</p>
+<p><strong>Once it’s picked up,</strong> it’s deleted from the server. There is no copy and no backup. Only if the receiver’s connection drops, they get two minutes to try again before it’s deleted.</p>
+<p><strong>If nobody comes,</strong> it’s deleted after one hour.</p>
+<p><strong>What stays a little longer:</strong> technical logs with IP address, browser, time and page, for one day. Never what you sent, and never your link.</p>
+</section>
+
+<section class="block" id="questions">
+<h2 class="loud">Good questions.</h2>
+<h3>Does opening the link use it up?</h3>
+<p>No. Only tapping Copy or Download does. A link preview in a chat app doesn’t use it up either.</p>
+<h3>What if someone else gets there first?</h3>
+<p>Then the link is used up, and the next person sees that it was already picked up. It works once, for one person.</p>
+<h3>Can I take it back?</h3>
+<p>Yes. As long as nobody has picked it up, you can delete it from the page with the QR code.</p>
+<h3>What can I send?</h3>
+<p><strong>Text,</strong> of any kind.</p>
+<p><strong>Images:</strong> JPEG, PNG, GIF, WebP, AVIF, BMP, HEIC, TIFF, ICO, PSD, JPEG XL and camera files (DNG, CR2, NEF, ARW).</p>
+<p><strong>Documents:</strong> PDF, Word, Excel, PowerPoint, Pages, Numbers, Keynote, OpenDocument, CSV, calendar files and contact cards.</p>
+<p>One thing at a time, up to 20 MB.</p>
+<h3>What can’t I send?</h3>
+<p>Programs, zip files, old Office files and Office files with macros. Your browser looks inside the file, so changing its name doesn’t help, and the receiver’s browser checks it again. This keeps out a lot, but it’s not a virus scanner. Only open files from someone you know.</p>
+<h3>Can you read what I send?</h3>
+<p>No. What you send from this page, from Android, and as a link or a normal text from the iPhone Share menu is encrypted on your own device. We never get the key. Only photos, files and very long texts from the iPhone Share menu pass through our server readable, for a moment, before they are encrypted.</p>
+<h3>What does it cost?</h3>
+<p>Nothing. No account, no ads.</p>
+</section>
+
+<section class="block">
+<p class="loud">Got something to share?</p>
+<p><a class="action" href="#top">Share it once</a></p>
+</section>
+</div>
+{{> footer}}
+</main>
+</body>
+</html>

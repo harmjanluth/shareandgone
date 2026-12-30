@@ -1,0 +1,127 @@
+/* The whole road in a real Chrome.
+     npm run test:browser               starts its own local server
+     npm run test:browser -- https://…  checks a live site */
+
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { chromium } from 'playwright-core';
+import { idOf, newToken, seal, toBase64Url } from '../public/shared/crypto.js';
+import { createApp } from '../server/app.mjs';
+import { memoryStore } from '../server/store.mjs';
+
+let base = process.argv[2]?.replace(/\/$/, ''), app;
+if (!base) {
+  app = createApp({ store: memoryStore() });
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  base = `http://localhost:${app.address().port}`;
+}
+const browser = await chromium.launch({ channel: 'chrome' });
+const errors = [];
+async function person(options) {
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], ...options });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/status of 4|ERR_|Failed to fetch/.test(m.text())) errors.push(m.text()); });
+  return page;
+}
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const titled = (page, text) => page.waitForFunction((t) => document.querySelector('#title')?.textContent === t, text, { timeout: 20_000 });
+const pickup = (page) => page.url().replace('/s#', '/p#');
+const sendText = async (page, text) => { await page.goto(base); await page.fill('#text', text); await page.click('button[type=submit]'); await page.waitForURL(/\/s#/); await page.waitForSelector('#ready:not([hidden])'); return pickup(page); };
+const sendFile = async (page, name, buffer) => { await page.goto(base); await page.setInputFiles('#file', { name, mimeType: '', buffer }); };
+const step = async (name, work) => { await work(); console.log('✔', name); };
+
+const sender = await person(), receiver = await person(phone), late = await person(phone);
+try {
+  await step('text arrives on the clipboard, once', async () => {
+    const link = await sendText(sender, 'Hoi 👋 <b>x</b>');
+    await receiver.goto(link); await late.goto(link);
+    await titled(receiver, 'Some text for you'); await titled(late, 'Some text for you');
+    await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.equal(await receiver.evaluate(() => navigator.clipboard.readText()), 'Hoi 👋 <b>x</b>');
+    await late.click('#copy'); await titled(late, 'Already gone');
+    await titled(sender, 'Picked up. Gone.');
+  });
+  await step('a pdf is downloaded unchanged, under its own name', async () => {
+    const pdf = Buffer.from('%PDF-1.7\nhello\n%%EOF');
+    await sendFile(sender, 'Offerte €50.pdf', pdf); await sender.waitForURL(/\/s#/);
+    await receiver.goto('about:blank'); await receiver.goto(pickup(sender)); await titled(receiver, 'A file for you');
+    const [got] = await Promise.all([receiver.waitForEvent('download'), receiver.click('#copy')]);
+    assert.equal(got.suggestedFilename(), 'Offerte €50.pdf');
+    const parts = []; for await (const p of await got.createReadStream()) parts.push(p);
+    assert.deepEqual(Buffer.concat(parts), pdf);
+  });
+  await step('a program that is called pdf is refused, with a reason', async () => {
+    await sendFile(sender, 'invoice.pdf', Buffer.from('MZ\x90\0\x03\xff', 'latin1'));
+    await sender.waitForSelector('#problem:not([hidden])');
+    assert.match(await sender.textContent('#problem'), /doesn’t work/);
+  });
+  await step('a page sent as text is shown as text and does not run', async () => {
+    await sendFile(sender, 'x.svg', Buffer.from('<svg onload="document.title=1"><script>document.title=1</script></svg>')); await sender.waitForURL(/\/s#/);
+    await receiver.goto('about:blank'); await receiver.goto(pickup(sender)); await titled(receiver, 'Some text for you'); await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.match(await receiver.textContent('#got pre'), /^<svg onload/);
+    assert.notEqual(await receiver.title(), '1');
+  });
+  await step('a connection that drops during pickup loses nothing', async () => {
+    const link = await sendText(sender, 'still here');
+    await receiver.goto('about:blank'); await receiver.goto(link); await titled(receiver, 'Some text for you');
+    let drops = 0;
+    // The server hands it over, but the answer never reaches the phone.
+    await receiver.route('**/api/take', async (route) => { if (drops++ < 2) { await route.fetch(); await route.abort(); } else await route.continue(); });
+    await receiver.click('#copy');
+    await receiver.waitForFunction(() => /Copied|Here it is/.test(document.querySelector('#title').textContent), null, { timeout: 20_000 });
+    assert.equal(await receiver.textContent('#got pre'), 'still here');
+    await receiver.unroute('**/api/take');
+  });
+  await step('taking it back', async () => {
+    const link = await sendText(sender, 'oops');
+    await sender.click('#cancel'); await sender.waitForSelector('#again:not([hidden])');
+    await late.goto('about:blank'); await late.goto(link); await titled(late, 'Already gone');
+  });
+  await step('the server never sees the text, the name or the link', async () => {
+    const seen = [];
+    const listen = (request) => seen.push(request.url(), JSON.stringify(request.headers()), request.postDataBuffer()?.toString('latin1') ?? '');
+    sender.on('request', listen);
+    await sendFile(sender, 'Geheim plan.pdf', Buffer.from('%PDF-1.7\nvery secret')); await sender.waitForURL(/\/s#/);
+    await sender.waitForSelector('#ready:not([hidden])');
+    sender.off('request', listen);
+    const token = sender.url().split('#')[1];
+    assert.ok(seen.some((s) => s.endsWith('/api/put')));
+    for (const secret of [token, 'very secret', 'Geheim']) assert.ok(!seen.some((s) => s.includes(secret)), secret);
+  });
+  await step('a link from the iPhone shortcut goes on its way by itself', async () => {
+    const shared = 'https://example.com/a?b=c&d=é#e';
+    await sender.goto('about:blank'); await sender.goto(`${base}/#send=${encodeURIComponent(shared)}`); await sender.waitForURL(/\/s#/);
+    await receiver.goto('about:blank'); await receiver.goto(pickup(sender)); await titled(receiver, 'Some text for you');
+    await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.equal(await receiver.evaluate(() => navigator.clipboard.readText()), shared);
+  });
+  await step('the Android share menu is encrypted on the phone', async () => {
+    const page = await person(phone);
+    await page.goto(base);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.oncontrollerchange = r; }); });
+    const reached = [];
+    page.context().on('request', (r) => { if (r.serviceWorker()) reached.push(new URL(r.url()).pathname); });
+    await page.evaluate(() => {
+      const form = Object.assign(document.createElement('form'), { method: 'POST', action: '/share', enctype: 'multipart/form-data' });
+      form.append(Object.assign(document.createElement('input'), { name: 'text', value: 'from Android' }));
+      document.body.append(form); form.submit();
+    });
+    await page.waitForURL(/\/s#/);
+    assert.deepEqual(reached, ['/api/put']);
+    await receiver.goto('about:blank'); await receiver.goto(pickup(page)); await titled(receiver, 'Some text for you');
+    await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.equal(await receiver.textContent('#got pre'), 'from Android');
+  });
+  await step('a sender who skips the check is stopped by the receiver’s browser', async () => {
+    const token = newToken(), label = { kind: 'file', size: 6, name: 'invoice.pdf' };
+    const headers = { 'x-id': await idOf(token), 'x-label': toBase64Url(await seal(token, Buffer.from(JSON.stringify(label)), 'label')) };
+    assert.equal((await fetch(base + '/api/put', { method: 'POST', headers, body: await seal(token, Buffer.from('MZ\x90\0\x03\xff', 'latin1'), 'content') })).status, 200);
+    await receiver.goto('about:blank'); await receiver.goto(`${base}/p#${token}`); await titled(receiver, 'A file for you');
+    await receiver.click('#copy'); await titled(receiver, 'This isn’t safe to open');
+    assert.equal(await receiver.getAttribute('#save-link', 'href'), null);
+  });
+  await step('an incomplete link says so', async () => { await late.goto('about:blank'); await late.goto(base + '/p#abc'); await titled(late, 'This link is not complete'); });
+  assert.deepEqual(errors, []);
+} finally { await browser.close(); app?.closeAllConnections(); app?.close(); }
