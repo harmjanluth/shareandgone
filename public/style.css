@@ -72,6 +72,7 @@ label { display: block; margin: 32px 0 6px; font-weight: 700; }
 #about .block { margin-top: 96px; padding-top: 40px; }
 .block section + section { margin-top: 40px; }
 .foot { margin-top: 64px; font-size: 15px; }
+.foot.more { margin: 4px 0 0; }
 
 @media (max-width: 560px) {
   .page { padding-top: 32px; }
