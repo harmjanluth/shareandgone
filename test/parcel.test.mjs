@@ -22,7 +22,7 @@ test('the receiver gets exactly what was sent', async () => {
   assert.deepEqual(read, { kind: 'file', size: pdf.length, name: 'Offerte €50.pdf' });
   const got = await unpack(token, sealed, read);
   assert.deepEqual(got.bytes, pdf);
-  assert.deepEqual([got.type, got.name], ['application/octet-stream', 'Offerte €50.pdf']);
+  assert.deepEqual([got.type, got.name], ['application/pdf', 'Offerte €50.pdf']);
 });
 
 test('another key, one changed byte, or a label in place of content: nothing opens', async () => {

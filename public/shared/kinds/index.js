@@ -3,7 +3,7 @@
 
      text   shown and copied
      image  shown and copied
-     file   only ever downloaded, never opened on our own pages
+     file   downloaded; ../../offer.js says which ones the receiver can also see or open
 
    Everything else is refused: programs, archives, Office files from before 2007, and documents that can run something.
    Code, HTML and SVG arrive as plain text, so nothing here can start by itself.
@@ -13,7 +13,7 @@
 import { latin1, u32 } from './bytes.js';
 import { checkZip } from './office.js';
 import { pdfCanRun } from './pdf.js';
-import { ACTIVE, OLD_OFFICE, file, image, text } from './types.js';
+import { ACTIVE, OLD_OFFICE, TEXTS, file, image, text } from './types.js';
 
 export { cleanName } from './name.js';
 
@@ -68,5 +68,5 @@ function words(bytes, said, oneOf) {
   // Excel often saves these in an older encoding, so they need not be UTF-8.
   if (said === 'csv' || said === 'tsv') return DDE.test(latin1(bytes)) ? ACTIVE : file(said);
   try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
-  return oneOf(['ics', 'vcf']) ?? text();
+  return oneOf(['ics', 'vcf']) ?? text(TEXTS.includes(said) ? said : 'txt');
 }

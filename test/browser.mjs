@@ -33,6 +33,18 @@ const titled = (page, text) => page.waitForFunction((t) => document.querySelecto
 const pickup = (page) => page.url().replace('/s#', '/p#');
 const sendText = async (page, text) => { await page.goto(base); await page.fill('#text', text); await page.click('button[type=submit]'); await page.waitForURL(/\/s#/); await page.waitForSelector('#ready:not([hidden])'); return pickup(page); };
 const sendFile = async (page, name, buffer) => { await page.goto(base); await page.setInputFiles('#file', { name, mimeType: '', buffer }); };
+/** Sends a file and opens the link on the phone. */
+const arrives = async (name, buffer, head) => { await sendFile(sender, name, buffer); await sender.waitForURL(/\/s#/); await receiver.goto('about:blank'); await receiver.goto(pickup(sender)); await titled(receiver, head); };
+/** What is saved after a tap on this button. */
+const saved = async (button) => {
+  const [got] = await Promise.all([receiver.waitForEvent('download'), receiver.click(button)]);
+  const parts = []; for await (const part of await got.createReadStream()) parts.push(part);
+  return { name: got.suggestedFilename(), bytes: Buffer.concat(parts) };
+};
+const picture = async (type, width, height) => {
+  const url = await sender.evaluate(([t, w, h]) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').fillRect(0, 0, w, h); return c.toDataURL(t); }, [type, width, height]);
+  return Buffer.from(url.split(',')[1], 'base64');
+};
 const step = async (name, work) => { await work(); console.log('✔', name); };
 
 const sender = await person(), receiver = await person(phone), late = await person(phone);
@@ -54,6 +66,44 @@ try {
     assert.equal(got.suggestedFilename(), 'Offerte €50.pdf');
     const parts = []; for await (const p of await got.createReadStream()) parts.push(p);
     assert.deepEqual(Buffer.concat(parts), pdf);
+  });
+  await step('a picture is shown whole and on one screen, copied, and saved as it was sent', async () => {
+    const photo = await picture('image/webp', 600, 1200);
+    await arrives('Zomer.webp', photo, 'An image for you');
+    await receiver.click('#copy'); await titled(receiver, 'Copied');
+    const seen = await receiver.locator('#got img').boundingBox();
+    assert.ok(Math.abs(seen.width / seen.height - 0.5) < 0.01, 'not cut or stretched');
+    assert.ok(seen.y + seen.height <= phone.viewport.height, 'not below the edge of the screen');
+    assert.deepEqual(await receiver.evaluate(async () => (await navigator.clipboard.read())[0].types), ['image/png']);
+    assert.deepEqual(await saved('#save'), { name: 'Zomer.webp', bytes: photo });
+  });
+  await step('a gif is saved, because a copy would not move', async () => {
+    const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+    await arrives('dans.gif', gif, 'An image for you');
+    assert.deepEqual(await saved('#copy'), { name: 'dans.gif', bytes: gif });
+    await receiver.waitForSelector('#got img');
+    assert.ok(await receiver.isHidden('#copy-image'));
+  });
+  await step('a link can be opened, a text file keeps its name', async () => {
+    const link = await sendText(sender, 'https://example.com/a?b=c');
+    await receiver.goto('about:blank'); await receiver.goto(link); await titled(receiver, 'Some text for you'); await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.equal(await receiver.getAttribute('#open', 'href'), 'https://example.com/a?b=c');
+    assert.ok(await receiver.isVisible('#open') && await receiver.isHidden('#save'));
+    await arrives('notes.md', Buffer.from('# Hi'), 'Some text for you');
+    await receiver.click('#copy'); await titled(receiver, 'Copied');
+    assert.ok(await receiver.isHidden('#open'));
+    assert.deepEqual(await saved('#save'), { name: 'notes.md', bytes: Buffer.from('# Hi') });
+  });
+  await step('on an iPhone a calendar file goes to Calendar on the second tap', async () => {
+    const iphone = await person({ ...phone, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1' });
+    await sendFile(sender, 'feest.ics', Buffer.from('BEGIN:VCALENDAR\r\nEND:VCALENDAR')); await sender.waitForURL(/\/s#/);
+    await iphone.goto(pickup(sender)); await titled(iphone, 'A file for you');
+    await iphone.click('#copy'); await titled(iphone, 'Here it is');
+    assert.equal(await iphone.textContent('#copy'), 'Add to your calendar');
+    assert.match(await iphone.getAttribute('#open', 'href'), /^blob:/);
+    const [tab] = await Promise.all([iphone.context().waitForEvent('page'), iphone.click('#copy')]);
+    await tab.close();
+    assert.ok(await iphone.isVisible('#save'));
   });
   await step('the largest file makes it, both ways', async () => {
     const big = Buffer.alloc(MAX_BYTES, randomBytes(65_536));
@@ -133,7 +183,7 @@ try {
     assert.equal((await fetch(base + '/api/put', { method: 'POST', headers, body: await seal(token, Buffer.from('MZ\x90\0\x03\xff', 'latin1'), 'content') })).status, 200);
     await receiver.goto('about:blank'); await receiver.goto(`${base}/p#${token}`); await titled(receiver, 'A file for you');
     await receiver.click('#copy'); await titled(receiver, 'This isn’t safe to open');
-    assert.equal(await receiver.getAttribute('#save-link', 'href'), null);
+    assert.equal(await receiver.getAttribute('#save', 'href'), null);
   });
   await step('an incomplete link says so', async () => { await late.goto('about:blank'); await late.goto(base + '/p#abc'); await titled(late, 'This link is not complete'); });
   assert.deepEqual(errors, []);

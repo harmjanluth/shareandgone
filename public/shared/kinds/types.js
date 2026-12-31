@@ -1,9 +1,12 @@
 /* The list of what can be sent. The file picker, Android's share menu, the iPhone shortcut and the checks all use this one. */
 
+const MICROSOFT = 'application/vnd.openxmlformats-officedocument.';
+const OPEN = 'application/vnd.oasis.opendocument.';
+
 const byKind = {
   // Every current browser can draw these, so they are shown and copied.
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp'],
-  // Pictures that are only downloaded.
+  // Pictures that only some browsers can draw, so they are downloaded, and shown where that works.
   picture: ['heic', 'heif', 'tif', 'tiff', 'ico', 'jxl'],
   // Straight from a camera or from Photoshop: of use only as they are.
   original: ['psd', 'dng', 'cr2', 'nef', 'arw'],
@@ -13,20 +16,31 @@ const byKind = {
 
 export const { image: IMAGES, picture: PICTURES, original: ORIGINALS, document: DOCUMENTS, text: TEXTS } = byKind;
 
+/** Pictures that can move. On a clipboard they would stop. */
+export const ANIMATED = ['gif'];
+
+/** The official type of a file, so that the receiver's device picks the right app. The rest has none that devices agree on. */
+const MIME = {
+  heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff', ico: 'image/x-icon', jxl: 'image/jxl',
+  pdf: 'application/pdf', csv: 'text/csv', tsv: 'text/tab-separated-values', ics: 'text/calendar', vcf: 'text/vcard',
+  docx: `${MICROSOFT}wordprocessingml.document`, xlsx: `${MICROSOFT}spreadsheetml.sheet`, pptx: `${MICROSOFT}presentationml.presentation`,
+  odt: `${OPEN}text`, ods: `${OPEN}spreadsheet`, odp: `${OPEN}presentation`,
+};
+export const UNKNOWN_TYPE = 'application/octet-stream';
+
 /** File extensions with a dot, as file pickers want them. */
 export const EXTENSIONS = Object.values(byKind).flat().map((ext) => `.${ext}`);
 
 /** Android's share menu looks at these as well. */
 export const MIME_TYPES = [
-  'text/plain', 'image/*', 'application/pdf', 'text/csv', 'text/calendar', 'text/vcard', 'text/x-vcard',
-  ...['wordprocessingml.document', 'spreadsheetml.sheet', 'presentationml.presentation'].map((t) => `application/vnd.openxmlformats-officedocument.${t}`),
-  ...['text', 'spreadsheet', 'presentation'].map((t) => `application/vnd.oasis.opendocument.${t}`),
+  'text/plain', 'image/*', 'text/x-vcard',
+  ...['pdf', 'csv', 'ics', 'vcf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'].map((ext) => MIME[ext]),
 ];
 
 /** The answers of the checks. */
 export const image = (ext) => ({ kind: 'image', ext, type: `image/${ext === 'jpg' ? 'jpeg' : ext}` });
-export const file = (ext) => ({ kind: 'file', ext, type: 'application/octet-stream' });
-export const text = () => ({ kind: 'text', ext: 'txt', type: 'text/plain' });
+export const file = (ext) => ({ kind: 'file', ext, type: MIME[ext] ?? UNKNOWN_TYPE });
+export const text = (ext = 'txt') => ({ kind: 'text', ext, type: 'text/plain' });
 export const refuse = (why) => ({ refused: why });
 
 export const ACTIVE = refuse('This document has macros, scripts or embedded files in it. Those can carry viruses, so they don’t work here.');

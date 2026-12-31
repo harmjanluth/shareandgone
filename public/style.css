@@ -62,7 +62,8 @@ label { display: block; margin: 32px 0 6px; font-weight: 700; }
 .qr svg { display: block; width: 100%; height: auto; }
 .got { margin: 32px 0; border: var(--line); }
 .got pre { margin: 0; padding: 16px; max-height: 50vh; overflow: auto; font: 16px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.got img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; }
+/* The whole picture fits on the screen, under the title and the button, so it never looks cut off. */
+.got img { display: block; max-width: 100%; max-height: max(260px, 100vh - 440px); max-height: max(260px, 100svh - 440px); margin: 0 auto; }
 
 .block { margin-top: 64px; padding-top: 32px; border-top: var(--line); }
 .block ol { margin: 0 0 16px; padding-left: 24px; }
@@ -85,7 +86,7 @@ label { display: block; margin: 32px 0 6px; font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) { .action:hover, .action:active { transform: none; } }
 
-#copy ~ #again, .room { margin-top: 32px; }
+#copy ~ #again { margin-top: 32px; }
 
 .steps li { margin-bottom: 14px; padding-left: 6px; }
 .steps li::marker { font: 900 18px/1 var(--head); }

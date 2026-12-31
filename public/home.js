@@ -1,6 +1,7 @@
 /* The home page: paste, type, choose or drop something, and it is on its way. */
 
 import { $, problem } from './api.js';
+import { deviceOf } from './offer.js';
 import { sendParcel } from './send.js';
 import { MAX_BYTES, PROBLEMS, Refused } from './shared/problems.js';
 
@@ -57,7 +58,7 @@ $('choose').onclick = () => $('file').click();
 $('file').onchange = () => { if ($('file').files[0]) sendIt($('file').files[0]); $('file').value = ''; };
 
 // iPhones turn HEIC photos into JPEG, which everyone can open, but only if we don't ask for HEIC. Elsewhere it may be chosen as it is.
-const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const { ios } = deviceOf(navigator);
 if (ios) $('file').accept = $('file').accept.replace(/,\.hei[cf]/g, '');
 
 // An image or file pasted or dropped anywhere on the page goes straight away. Text goes in the box first when you are typing there.

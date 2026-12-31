@@ -11,7 +11,7 @@ This page explains how it works, what you have to trust, and how to check that y
    with a key made from that token.
 2. **The server** gets the encrypted bytes and an id, which is a hash of the token. It keeps them for at most an hour.
 3. **The link** is `/p#token`. Browsers never send the part after the `#` to a server, so the server doesn't see the token.
-4. **The receiver's browser** finds the item by its id. Opening the link only looks. The tap on Copy or Download uses the one
+4. **The receiver's browser** finds the item by its id. Opening the link only looks. The tap on the big button uses the one
    pickup, decrypts, checks the content again, and tells the server to delete it.
 
 The encryption is AES-256-GCM, with a key derived by HKDF-SHA-256, using the Web Crypto of the browser. All of it is in
@@ -79,7 +79,8 @@ Shortcuts app to see its steps, and compare them with [scripts/build-shortcut.mj
 | `scripts/` | The iPhone shortcut, the live check, and putting it online |
 | `test/` | The tests |
 
-What can be sent is listed once, in `public/shared/kinds/types.js`. The home page also describes it in words.
+What can be sent is listed once, in `public/shared/kinds/types.js`. The home page also describes it in words. How the receiver
+gets each type, on each device, is decided in [public/offer.js](public/offer.js).
 
 ## Working on it
 

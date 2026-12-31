@@ -2,16 +2,18 @@
 
 import { $, ask, problem, title, token, wait } from './api.js';
 import { count } from './count.js';
+import { deviceOf, linkIn, offerFor } from './offer.js';
 import { newToken } from './shared/crypto.js';
+import { UNKNOWN_TYPE } from './shared/kinds/types.js';
 import { readLabel, unpack } from './shared/parcel.js';
 import { Refused } from './shared/problems.js';
 
 // Says "it's me again" when a dropped connection means asking twice.
 const nonce = newToken();
-let label, kind, name, blob, fetching, deleted;
+const device = deviceOf(navigator);
+// `url` is the content for this browser. `drawn` is it as a picture, when this browser can draw it.
+let label, offer, name, blob, url, drawn, fetching, deleted;
 
-const TYPES = { pdf: 'application/pdf', csv: 'text/csv', heic: 'image/heic', tif: 'image/tiff', tiff: 'image/tiff' };
-const VERB = () => (kind === 'file' ? 'Download' : 'Copy');
 const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1000))} KB` : `${(n / 1e6).toFixed(1)} MB`);
 
 function gone() {
@@ -21,17 +23,17 @@ function gone() {
   $('again').hidden = false;
 }
 
-// Loading this page only looks. The one pickup is used by the tap on Copy.
+// Loading this page only looks. The one pickup is used by the tap on the big button.
 async function look() {
   try {
     const info = await (await ask('/api/info')).json();
     if (info.state !== 'ready') return gone();
     label = await readLabel(token(), info.label);
-    ({ kind, name } = label);
-    if (kind === 'file') {
-      title('A file for you', `${name} (${size(label.size)}). You can download it once. Then it’s deleted from the server. Only open files from someone you know.`);
-    } else title(kind === 'image' ? 'An image for you' : 'Some text for you', 'You can copy it once. Then it’s deleted from the server.');
-    $('copy').textContent = VERB();
+    offer = offerFor(label, device);
+    if (label.kind === 'text') title('Some text for you', 'You can copy it once. Then it’s deleted from the server.');
+    else if (offer.main === 'copy') title('An image for you', 'You can copy or save it once. Then it’s deleted from the server.');
+    else title(label.kind === 'image' ? 'An image for you' : 'A file for you', `${label.name} (${size(label.size)}). You can pick it up once. Then it’s deleted from the server. Only open files from someone you know.`);
+    $('copy').textContent = offer.verb;
     $('copy').hidden = false;
   } catch (e) {
     if (e.status === 404 || e.name === 'OperationError') { // the second: this token doesn't open it
@@ -65,6 +67,8 @@ async function take() {
   const got = await unpack(token(), sealed, label);
   name = got.name;
   blob = new Blob([got.bytes], { type: got.type });
+  url = URL.createObjectURL(blob);
+  offer = offerFor({ kind: label.kind, name }, device); // the label came from the sender, this name was checked
   await show();
   count('item_picked_up');
 }
@@ -81,53 +85,87 @@ function failed(e) {
   }
   fetching = undefined;
   $('copy').disabled = false;
-  $('copy').textContent = VERB();
-  problem(e instanceof Refused ? e.message : `No connection. Check your internet and tap ${VERB()} again.`);
+  $('copy').textContent = offer.verb;
+  problem(e instanceof Refused ? e.message : `No connection. Check your internet and tap ${offer.verb} again.`);
 }
 
+/** Puts the content on the page, with every other way to use it on this device. */
 async function show() {
-  if (kind === 'file') {
-    $('save-link').href = URL.createObjectURL(blob);
-    $('save-link').download = name;
-    // Browsers inside other apps often ignore downloads without a word. The phone's own share sheet still works there.
-    const shared = new File([blob], name, { type: TYPES[name.split('.').pop()] ?? blob.type });
-    if (navigator.maxTouchPoints && navigator.canShare?.({ files: [shared] })) {
-      $('share-file').onclick = () => navigator.share({ files: [shared] }).catch(() => {});
-      $('other').hidden = false;
-    }
-  } else if (kind === 'image') {
-    const img = new Image();
-    img.alt = 'The image you received';
-    img.src = URL.createObjectURL(blob);
-    $('got').replaceChildren(img);
-    $('save-link').href = img.src;
-    $('save-link').download = name;
-    $('save').hidden = false;
-  } else {
+  if (label.kind === 'text') {
     const pre = document.createElement('pre');
     pre.textContent = await blob.text();
     $('got').replaceChildren(pre);
+    const link = linkIn(pre.textContent);
+    if (link) offerOpen('Open the link', link);
+  } else if (offer.draw) {
+    drawn = await draw();
+    if (drawn) $('got').replaceChildren(drawn);
   }
-  $('got').hidden = kind === 'file';
+  $('got').hidden = !$('got').hasChildNodes();
+  if (offer.open) offerOpen(offer.open, url);
+  if (label.name) offerSave();
+  $('copy-image').hidden = !drawn || label.kind === 'image'; // for an image it is the big button; a moving one can't be copied
+  $('more').hidden = [...$('more').children].every((way) => way.hidden);
   $('again').hidden = false;
+}
+
+function offerOpen(words, href) {
+  $('open').textContent = words;
+  $('open').href = href;
+  $('open').hidden = offer.main === 'open'; // then the big button does it
+}
+
+function offerSave() {
+  // iPhones open what they know instead of saving it, so there it goes without its type.
+  $('save').href = device.ios ? URL.createObjectURL(new Blob([blob], { type: UNKNOWN_TYPE })) : url;
+  $('save').download = name;
+  $('save').hidden = offer.main === 'save';
+  // The share sheet can save a photo between the other photos. It also works inside other apps, which often ignore downloads.
+  const shared = { files: [new File([blob], name, { type: blob.type })] };
+  if (!navigator.maxTouchPoints || !navigator.canShare?.(shared)) return;
+  $('share').hidden = false;
+  $('share').onclick = () => navigator.share(shared).catch((e) => {
+    if (e.name === 'AbortError') return; // closed without choosing
+    // A browser can say yes above and still refuse a type it doesn't take, such as Word in Chrome.
+    $('share').hidden = true;
+    problem('Your browser can’t share this kind of file. Save it instead.');
+  });
+}
+
+/** The content as a picture, or nothing when this browser can't draw it. */
+async function draw() {
+  const img = new Image();
+  img.alt = 'The image you received';
+  img.src = url;
+  return img.decode().then(() => img, () => undefined);
 }
 
 // Browsers only take PNG on the clipboard, so other images are redrawn first.
 async function png() {
   if (blob.type === 'image/png') return blob;
-  const url = URL.createObjectURL(blob);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const canvas = document.createElement('canvas');
-    // iPhones refuse a canvas above about 16 million pixels.
-    const scale = Math.min(1, Math.sqrt(16e6 / (img.naturalWidth * img.naturalHeight)));
-    canvas.width = Math.floor(img.naturalWidth * scale);
-    canvas.height = Math.floor(img.naturalHeight * scale);
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    return await new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
-  } finally { URL.revokeObjectURL(url); }
+  if (!drawn) throw new Error('no image');
+  const canvas = document.createElement('canvas');
+  // iPhones refuse a canvas above about 16 million pixels.
+  const scale = Math.min(1, Math.sqrt(16e6 / (drawn.naturalWidth * drawn.naturalHeight)));
+  canvas.width = Math.floor(drawn.naturalWidth * scale);
+  canvas.height = Math.floor(drawn.naturalHeight * scale);
+  canvas.getContext('2d').drawImage(drawn, 0, 0, canvas.width, canvas.height);
+  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
+}
+
+/** Copies once `got` is there. Call it inside the tap itself: Safari allows nothing later, so the clipboard gets a promise. */
+async function copy(got) {
+  const isText = label.kind === 'text';
+  const type = isText ? 'text/plain' : 'image/png';
+  const content = got.then(async () => (isText ? new Blob([await blob.text()], { type }) : png()));
+  content.catch(() => {});
+  let copied;
+  try { copied = navigator.clipboard.write([new ClipboardItem({ [type]: content })]).then(() => true, () => false); }
+  catch { copied = Promise.resolve(false); }
+
+  await got;
+  if (await copied) return true;
+  return isText && (await navigator.clipboard?.writeText(await blob.text()).then(() => true, () => false) ?? false);
 }
 
 /** Tells how it went. What we say about the server follows what the server confirmed. */
@@ -137,42 +175,54 @@ function finish(tell) {
   $('title').focus({ preventScroll: true });
 }
 
-// Files never open on this page. They are saved under their own name, and the button keeps working as long as the page is open.
-async function download() {
-  problem();
-  $('copy').disabled = true;
-  $('copy').textContent = 'Downloading…';
-  fetching ??= take();
-  try { await fetching; } catch (e) { return failed(e); }
-  $('save-link').click();
-  $('copy').disabled = false;
-  $('copy').textContent = 'Save again';
-  finish((server) => title('Here it is', `Look for ${name} in your downloads. Not there? Tap Save again before you close this page: nobody can pick it up again. ${server}`));
-}
+/* What the big button does: `busy` is what it says meanwhile, `work` gives what it says next and how it went. */
+const MAIN = {
+  copy: {
+    busy: 'Copying…',
+    async work(got) {
+      const ok = await copy(got);
+      const lead = ok ? 'Paste it where you want.'
+        : `Tap Copy once more, or ${label.kind === 'image' ? 'save the image' : 'select the text'}. Don’t close this page yet: nobody can pick it up again.`;
+      return { next: ok ? 'Copy again' : 'Copy', head: ok ? 'Copied' : 'Here it is', lead };
+    },
+  },
+  // Saved under its own name. The button keeps working as long as the page is open.
+  save: {
+    busy: 'Downloading…',
+    async work(got) {
+      await got;
+      $('save').click();
+      const advice = offer.advice && !drawn ? `${offer.advice} ` : '';
+      return { next: 'Save again', head: 'Here it is', lead: `Look for ${name} in your downloads. ${advice}Not there? Tap Save again before you close this page: nobody can pick it up again.` };
+    },
+  },
+  // Browsers only open something new right after a tap, and the pickup took too long for that. So this asks for a second tap.
+  open: {
+    busy: 'Getting it…',
+    async work(got) {
+      const before = Boolean(blob);
+      await got;
+      if (before) $('open').click();
+      return { next: offer.open, head: 'Here it is', lead: `Tap ${offer.open}, or save the file. Don’t close this page before that: nobody can pick it up again.` };
+    },
+  },
+};
 
 $('copy').onclick = async () => {
-  if (kind === 'file') return download();
+  const { busy, work } = MAIN[offer.main];
   problem();
   $('copy').disabled = true;
-  $('copy').textContent = 'Copying…';
+  $('copy').textContent = busy;
   fetching ??= take();
-  const got = fetching;
-  // Safari only allows this inside the tap itself, so the clipboard gets a promise and the content follows.
-  const type = kind === 'image' ? 'image/png' : 'text/plain';
-  const content = got.then(async () => (kind === 'image' ? png() : new Blob([await blob.text()], { type })));
-  content.catch(() => {});
-  let copied;
-  try { copied = navigator.clipboard.write([new ClipboardItem({ [type]: content })]).then(() => true, () => false); }
-  catch { copied = Promise.resolve(false); }
-
-  try { await got; } catch (e) { return failed(e); }
-  let ok = await copied;
-  if (!ok && kind === 'text') ok = await navigator.clipboard?.writeText(await blob.text()).then(() => true, () => false) ?? false;
+  let done;
+  try { done = await work(fetching); } catch (e) { return failed(e); }
   $('copy').disabled = false;
-  $('copy').textContent = ok ? 'Copy again' : 'Copy';
-  finish((server) => (ok
-    ? title('Copied', `Paste it where you want. ${server}`)
-    : title('Here it is', `Tap Copy once more, or ${kind === 'image' ? 'save the image' : 'select the text'}. Don’t close this page yet: nobody can pick it up again. ${server}`)));
+  $('copy').textContent = done.next;
+  finish((server) => title(done.head, `${done.lead} ${server}`));
+};
+
+$('copy-image').onclick = async () => {
+  $('copy-image').textContent = await copy(fetching) ? 'Copied' : 'That didn’t work. Try again';
 };
 
 addEventListener('hashchange', () => location.reload());

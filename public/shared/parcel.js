@@ -19,7 +19,7 @@ export async function pack(bytes, givenName = '') {
   if (bytes.length > MAX_BYTES) throw new Refused(413);
   const { kind, ext } = check(bytes, givenName);
   const token = newToken();
-  const label = { kind, size: bytes.length, ...(kind !== 'text' && { name: cleanName(givenName, ext) }) };
+  const label = { kind, size: bytes.length, ...((kind !== 'text' || givenName) && { name: cleanName(givenName, ext) }) };
   return {
     token,
     id: await idOf(token),
