@@ -105,6 +105,9 @@ test('documents that fetch or start something are refused, normal ones are not',
   refused(hidden('<< /S /JavaScript /JS (x) >>'));
   refused(pdf('<< /S /J#61vaScript /J#53 (x) >>'));
   refused(pdf('<< /S /Launch /F (cmd.exe) >>'));
+  refused(pdf('<< /S /#4A#53 (x) >>'));
+  refused(pdf('<< /S /#6aS /#4aS (x) >>'));
+  assert.equal(ext(pdf('<< /S /#6aS /JSON >>')), 'pdf');
 
   assert.equal(ext(Buffer.from('a|b\n-5|3!\n'), 'x.csv'), 'csv');
   refused(Buffer.from("a;=cmd|' /C calc'!A1"), 'x.csv');
@@ -133,7 +136,7 @@ test('damaged files never crash the check', () => {
 
 test('the largest awkward files are checked quickly', () => {
   const fill = (start, s) => { const b = Buffer.alloc(MAX_BYTES, s); b.write(start, 0, 'latin1'); return b; };
-  for (const [name, b] of [['x.pdf', fill('%PDF-1.7\n', 'stream endstream ')], ['x.pdf', fill('%PDF-1.7\n', '#61 obj ')], ['x.csv', fill('a', '=a')], ['x.csv', fill('a', '=a|')], ['x.docx', fill('PK\x03\x04', 'PK\x05\x06')], ['x.txt', fill('a', '{')]]) {
+  for (const [name, b] of [['x.pdf', fill('%PDF-1.7\n', 'stream endstream ')], ['x.pdf', fill('%PDF-1.7\n', '#61 obj ')], ['x.pdf', fill('%PDF-1.7\n', '/#61 ')], ['x.csv', fill('a', '=a')], ['x.csv', fill('a', '=a|')], ['x.docx', fill('PK\x03\x04', 'PK\x05\x06')], ['x.txt', fill('a', '{')]]) {
     const from = performance.now();
     identify(b, name);
     const took = performance.now() - from;

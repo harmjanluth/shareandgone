@@ -5,6 +5,9 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { idOf, newToken, seal, toBase64Url } from '../public/shared/crypto.js';
 import { MAX_BYTES } from '../public/shared/problems.js';
@@ -126,15 +129,27 @@ try {
     await tab.close();
     assert.ok(await iphone.isVisible('#save'));
   });
+  // Keeps everything a button said: on a fast computer it is over before anyone can look.
+  const remember = (page, button) => page.$eval(button, (el) => {
+    sessionStorage.said = '';
+    new MutationObserver(() => { sessionStorage.said += `${el.textContent}|`; }).observe(el, { childList: true });
+  });
+  const remembered = (page) => page.evaluate(() => sessionStorage.said);
   await step('the largest file makes it, both ways', async () => {
     const big = Buffer.alloc(MAX_BYTES, randomBytes(65_536));
     big.write('\0\0\0\x18ftypheic\0\0\0\0mif1heic', 0, 'latin1');
-    await sendFile(sender, 'large.heic', big);
+    const folder = await mkdtemp(join(tmpdir(), 'large-')), path = join(folder, 'large.heic'); // too large to hand over any other way
+    await writeFile(path, big);
+    await sender.goto(base); await remember(sender, '#paste'); await sender.setInputFiles('#file', path);
     await sender.waitForURL(/\/s#/, { timeout: 120_000 });
+    assert.match(await remembered(sender), /Sending… \d+%|Almost there…/); // on a fast computer the first news is that all of it is through
     await receiver.goto('about:blank'); await receiver.goto(pickup(sender)); await titled(receiver, 'A file for you');
+    await remember(receiver, '#copy');
     const [got] = await Promise.all([receiver.waitForEvent('download', { timeout: 120_000 }), receiver.click('#copy')]);
     let size = 0; for await (const p of await got.createReadStream()) size += p.length;
     assert.equal(size, MAX_BYTES);
+    assert.match(await remembered(receiver), /Downloading… \d+%.*Almost there….*Save again/);
+    await rm(folder, { recursive: true });
   });
   await step('a program that is called pdf is refused, with a reason', async () => {
     await sendFile(sender, 'invoice.pdf', Buffer.from('MZ\x90\0\x03\xff', 'latin1'));

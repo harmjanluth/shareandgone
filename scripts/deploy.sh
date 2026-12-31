@@ -21,8 +21,8 @@ else
 fi
 
 g run deploy "$SERVICE" "${WHAT[@]}" --region="$REGION" --service-account="$RUNNER" --allow-unauthenticated \
-  --memory=2Gi --concurrency=80 --max-instances=5 --timeout=300 \
-  --set-env-vars="^|^BUCKET=$BUCKET|BASE_URL=$BASE_URL|APP_NAME=$APP_NAME"
+  --memory=4Gi --concurrency=80 --max-instances=2 --timeout=900 --use-http2 \
+  --set-env-vars="^|^BUCKET=$BUCKET|BASE_URL=$BASE_URL|APP_NAME=$APP_NAME|HTTP2=1"
 
 # Deletes what is over, every minute.
 JOB=(sweep --location="$REGION" --schedule='* * * * *' --uri="$BASE_URL/api/sweep" --http-method=POST)

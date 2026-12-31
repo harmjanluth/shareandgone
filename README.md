@@ -86,7 +86,11 @@ gets each type, on each device, is decided in [public/offer.js](public/offer.js)
 
 - `npm ci`, then `npm start` runs it on http://localhost:8080 with everything in memory.
 - `npm test` checks the encryption, the file checks, the server and the storage. `npm run test:browser` walks the whole road in Chrome.
-- Settings for the server: `PORT`, `APP_NAME`, `BASE_URL`, `BUCKET` (without it: memory), `TTL_MINUTES` (60).
+- Settings for the server: `PORT`, `APP_NAME`, `BASE_URL`, `BUCKET` (without it: memory), `TTL_MINUTES` (60), `HTTP2` (`1` on Cloud Run, which then
+  takes more than 32 MB at once).
+- The server counts what it costs, and stops before €10 a month: first large files, then sending, then everything. Prices and
+  amounts are in [server/budget.mjs](server/budget.mjs). It can't refuse the cost of being called itself, so also set a spend cap on
+  Cloud Run at Google. One visitor can send 1 GB an hour, and everyone together 10 GB a day.
 - The home page promises what happens to the data. If you change the hour, the retry time, the clean-up or the log retention,
   change that text too.
 

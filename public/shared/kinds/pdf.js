@@ -6,7 +6,10 @@ const BUDGET = 40 * 1024 * 1024;
 
 /** PDF names can be spelled with codes: /J#61vaScript. */
 const spellOut = (s) => s.replace(/#([0-9a-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
-const hasAction = (s) => /\/(JavaScript|JS|Launch)(?![A-Za-z0-9])/.test(spellOut(s));
+/** Finds these names in one go, however they are spelled. Rewriting a file of 100 MB first would take seconds. */
+const spelled = (word) => [...word].map((letter) => `(?:${letter}|#${letter.charCodeAt(0).toString(16).replace(/[a-f]/, (x) => `[${x}${x.toUpperCase()}]`)})`).join('');
+const ACTION = new RegExp(`/(?:${['JavaScript', 'JS', 'Launch'].map(spelled).join('|')})(?![A-Za-z0-9])`);
+const hasAction = (s) => ACTION.test(s);
 
 export function pdfCanRun(bytes) {
   const pdf = latin1(bytes);
@@ -24,7 +27,7 @@ export function pdfCanRun(bytes) {
 
     const found = pdf.indexOf('endstream', start + 6);
     const end = found < 0 ? pdf.length : found;
-    const head = lastObject(between);
+    const head = between.includes('/') ? lastObject(between) : '';
     // Object streams are the one place inside a stream where actions can live.
     // With a password on it nobody can look inside, so that is let through.
     if (head.includes('/ObjStm') && !locked) {

@@ -10,18 +10,18 @@ export function whoIs(ip) {
   return all.slice(0, 4).map((h) => h.toLowerCase().replace(/^0+(?=.)/, '')).join(':');
 }
 
-/** Counts requests per visitor per minute, in memory only. */
-export function perMinute(now) {
-  const hits = new Map();
+/** Counts per visitor in every period of `ms`, in memory only: requests, or anything else by giving an `amount`. */
+export function counter(now, ms) {
+  const counts = new Map();
   let current = 0;
-  return (req, what, max) => {
-    const minute = Math.floor(now() / 60_000);
-    if (minute !== current) { hits.clear(); current = minute; }
+  return (req, what, max, amount = 1) => {
+    const period = Math.floor(now() / ms);
+    if (period !== current) { counts.clear(); current = period; }
     // Google's front end appends the address it saw itself, so the last one can't be made up by the sender.
     const forwarded = (req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim();
     const key = `${what} ${whoIs(forwarded || req.socket.remoteAddress || '')}`;
-    const count = (hits.get(key) ?? 0) + 1;
-    hits.set(key, count);
+    const count = (counts.get(key) ?? 0) + amount;
+    counts.set(key, count);
     if (count > max) throw new Refused(429);
   };
 }

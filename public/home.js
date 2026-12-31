@@ -1,6 +1,6 @@
 /* The home page: paste, type, choose or drop something, and it is on its way. */
 
-import { $, problem } from './api.js';
+import { $, fill, problem } from './api.js';
 import { deviceOf } from './offer.js';
 import { sendParcel } from './send.js';
 import { MAX_BYTES, PROBLEMS, Refused } from './shared/problems.js';
@@ -14,9 +14,11 @@ function complain(text) {
 
 function working(on) {
   busy = on;
-  $('status').textContent = on ? 'Sending…' : '';
-  $('paste').textContent = on ? 'Sending…' : 'Paste and send';
+  $('status').textContent = on ? 'Sending…' : ''; // is read aloud, so without the numbers
+  $('paste').disabled = on;
+  fill($('paste'), on ? 'Sending…' : 'Paste and send');
 }
+const progress = (part) => fill($('paste'), 'Sending…', part);
 
 async function sendIt(blob, name = blob.name ?? '') {
   if (busy) return;
@@ -24,7 +26,7 @@ async function sendIt(blob, name = blob.name ?? '') {
   if (blob.size > MAX_BYTES) return complain(PROBLEMS[413]); // before reading it all
   working(true);
   try {
-    location.href = await sendParcel(new Uint8Array(await blob.arrayBuffer()), name);
+    location.href = await sendParcel(new Uint8Array(await blob.arrayBuffer()), name, progress);
   } catch (e) {
     if (e.status === 400) $('text').focus();
     complain(e instanceof Refused ? e.message : 'No connection. Check your internet and try again.');

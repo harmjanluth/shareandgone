@@ -16,9 +16,9 @@ import { DOCUMENTS, IMAGES, ORIGINALS, PICTURES, VIDEOS } from '../public/shared
 const OUT = fileURLToPath(new URL('../public/send.shortcut', import.meta.url));
 const LONGEST_IN_ADDRESS = 20_000; // characters; browsers take more, but not all of them take much more
 const LINK = '^\\s*https?://\\S+\\s*$';
-/* From 32 MB, which never gets through, so that nobody waits for that upload. Shortcuts writes a size as "45.3 MB", with a comma
+/* From 105 MB, which is just over the limit of the site, so that nobody waits for that upload. Shortcuts writes a size as "45.3 MB", with a comma
    or "Mo" in some languages. A size written in another way doesn't match, and then the answer of the server decides. */
-const TOO_BIG = '^\\s*((3[2-9]|[4-9]\\d|\\d{3,})([.,]\\d+)?\\s*M[Bo]|\\d+([.,]\\d+)?\\s*[GT][Bo])\\s*$';
+const TOO_BIG = '^\\s*((10[5-9]|1[1-9]\\d|[2-9]\\d\\d|\\d{4,})([.,]\\d+)?\\s*M[Bo]|\\d+([.,]\\d+)?\\s*[GT][Bo])\\s*$';
 const isOneOf = (extensions) => `^\\.?(${extensions.join('|')})$`;
 
 /* ------------------------------------------- writing in Apple's file format */
@@ -85,7 +85,7 @@ function upload(base, content, name) {
     WFRequestVariable: variable({ Type: 'Variable', VariableName: 'Content' }),
     ...(header && { ShowHeaders: true, WFHTTPHeaders: { Value: { WFDictionaryFieldValueItems: [header] }, WFSerializationType: 'WFDictionaryFieldValue' } }),
   }, 'Contents of URL');
-  // Google itself refuses what is far too big, without an address in its answer. Opening that gives a riddle about an empty URL.
+  // When Google itself refuses it, there is no address in the answer. Opening that gives a riddle about an empty URL.
   when(matches(LINK, answer), () => openAndStop(answer));
   openAndStop(`${base}/?problem=502`);
 }

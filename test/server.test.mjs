@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { connect as connectHttp2 } from 'node:http2';
 import { connect } from 'node:net';
 import { newToken } from '../public/shared/crypto.js';
 import { pack } from '../public/shared/parcel.js';
@@ -31,12 +32,12 @@ test('fifty people at once: exactly one gets it', async (t) => {
   assert.equal(all.filter((s) => s === 410).length, 49);
 });
 
-test('a dropped connection can be retried by the same browser, for two minutes', async (t) => {
+test('a dropped connection can be retried by the same browser, for five minutes', async (t) => {
   const { clock, post, send, store, take } = await start(t);
   const token = await send('again'), nonce = newToken();
   assert.equal(await status(take(token, nonce)), 200);
   assert.equal(await status(take(token, nonce)), 200);
-  clock.now += 121_000;
+  clock.now += 301_000;
   assert.equal(await status(take(token, nonce)), 410);
   await post('/api/sweep');
   assert.equal(store.size(), 0);
@@ -170,4 +171,85 @@ test('broken requests give an answer, and the server stays up', async (t) => {
   await form('--x\r\nContent-Disposition: form-data; name="a"\r\n\r\nb\r\n'.repeat(100_000) + '--x--\r\n');
   assert.ok(performance.now() - from < 5000);
   assert.equal(await status(fetch(base + '/')), 200);
+});
+
+test('a dropped connection can be retried a few times, not endlessly', async (t) => {
+  const { send, take } = await start(t);
+  const token = await send('again'), nonce = newToken(), answers = [];
+  for (let i = 0; i < 10; i++) answers.push(await status(take(token, nonce)));
+  assert.deepEqual(answers, [...Array(8).fill(200), 410, 410]);
+});
+
+test('one visitor can’t fill the hour, and everyone together can’t fill more than the day', async (t) => {
+  const large = Buffer.alloc(1.5 * 1024 * 1024, 65);
+  const one = await start(t, { bytesPerHour: 4 * 1024 * 1024 });
+  const put = async (site) => status(site.put(await pack(large)));
+  assert.deepEqual([await put(one), await put(one), await put(one)], [200, 200, 429]);
+  one.clock.now += 60 * 60_000;
+  assert.equal(await put(one), 200);
+
+  const all = await start(t, { bytesPerDay: 4 * 1024 * 1024 });
+  assert.deepEqual([await put(all), await put(all), await put(all)], [200, 200, 507]);
+  assert.match(await (await all.post('/api/drop', large)).text(), /problem=507$/);
+  assert.equal(await status(all.put(await pack(Buffer.from('small')))), 200);
+  all.clock.now += 24 * 60 * 60_000;
+  assert.equal(await put(all), 200);
+});
+
+test('over HTTP/2, as on Cloud Run, everything works the same', async (t) => {
+  const { base } = await start(t, { http2: true, baseUrl: 'https://main.example', maxBusyBytes: 2 * 1024 * 1024, maxBytes: 1024 * 1024 });
+  const client = connectHttp2(base);
+  t.after(() => client.destroy());
+  const call = (method, path, body, headers) => new Promise((ok, no) => {
+    const request = client.request({ ':method': method, ':path': path, ':authority': 'main.example', ...headers });
+    const parts = [];
+    let head;
+    request.on('response', (h) => { head = h; }).on('data', (p) => parts.push(p)).on('error', no);
+    request.on('end', () => ok({ status: head[':status'], headers: head, body: Buffer.concat(parts) }));
+    request.end(body);
+  });
+  const parcel = await pack(Buffer.alloc(900_000, 65)), nonce = newToken();
+  assert.equal((await call('POST', '/api/put', parcel.sealed, { 'x-id': parcel.id, 'x-label': parcel.label })).status, 200);
+  const got = await call('POST', '/api/take', JSON.stringify({ id: parcel.id, nonce }));
+  assert.deepEqual(got.body, Buffer.from(parcel.sealed));
+  assert.equal(Number(got.headers['content-length']), parcel.sealed.length);
+  assert.match(String((await call('POST', '/api/drop', PNG)).body), /^https:\/\/main\.example\/s#/);
+  assert.match(String((await call('POST', '/api/drop', Buffer.alloc(1024 * 1024 + 1, 65))).body), /problem=413$/);
+  assert.equal((await call('GET', '/')).status, 200);
+  assert.equal((await call('GET', '/', undefined, { ':authority': 'www.main.example' })).headers.location, 'https://main.example/');
+
+  // Whoever leaves half way doesn't keep a place occupied.
+  for (let i = 0; i < 3; i++) {
+    const stalled = client.request({ ':method': 'POST', ':path': '/api/drop', 'content-length': 1024 * 1024 });
+    stalled.on('error', () => {});
+    stalled.write('abc');
+    await new Promise((r) => { setTimeout(r, 50); });
+    if (!i) assert.equal((await call('POST', '/api/put', parcel.sealed, { 'x-id': parcel.id, 'x-label': parcel.label })).status, 503);
+    stalled.destroy();
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+  assert.match(String((await call('POST', '/api/drop', PNG)).body), /\/s#/);
+});
+
+test('the money for a month: large files stop first, then sending, and pickups go on', async (t) => {
+  const large = Buffer.alloc(3 * 1024 * 1024, 65); // costs about 0.0004 dollar
+  const { put, send, take, post, clock, base } = await start(t, { stops: { large: 0.0005, send: 0.0009, all: 0.0012 } });
+  const drop = async (body) => (await post('/api/drop', body)).text();
+  const first = await pack(large);
+  assert.deepEqual([await status(put(first)), await status(put(await pack(large)))], [200, 200]);
+  assert.equal(await status(put(await pack(large))), 509);
+  assert.match(await drop(large), /problem=509$/);
+  const small = await send('small still works');
+  let sent = 0;
+  while (/\/s#/.test(await drop('x'))) sent++;
+  assert.ok(sent > 0 && sent < 20, `${sent} small ones`);
+  assert.equal(await status(take(small)), 200);
+  for (let i = 0; i < 500 && await status(fetch(base)) === 200; i++);
+  assert.match(await (await fetch(base)).text(), /^This site has used up its budget/);
+  const picked = await take(first.token);
+  assert.equal(picked.status, 200, 'what was accepted can be picked up');
+  await picked.arrayBuffer();
+  await new Promise((r) => { setTimeout(r, 50); }); // or this answer seems to take a month
+  clock.now = Date.UTC(new Date(clock.now).getUTCFullYear(), new Date(clock.now).getUTCMonth() + 1, 1, 1);
+  assert.equal(await status(put(await pack(large))), 200, 'a new month');
 });

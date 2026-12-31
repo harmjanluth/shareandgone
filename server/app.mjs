@@ -9,11 +9,13 @@
      POST /api/sweep  delete what is over */
 
 import { createServer } from 'node:http';
+import { createServer as createHttp2Server } from 'node:http2';
 import { isId, isToken, OVERHEAD } from '../public/shared/crypto.js';
 import { pack } from '../public/shared/parcel.js';
 import { MAX_BYTES, PROBLEMS, Refused } from '../public/shared/problems.js';
 import { contentOfShare } from '../public/shared/share-form.js';
-import { perMinute, roomFor } from './limits.mjs';
+import { createBudget } from './budget.mjs';
+import { counter, roomFor } from './limits.mjs';
 import { createPages, isPage } from './pages.mjs';
 import { isDead } from './store.mjs';
 
@@ -21,9 +23,15 @@ const JSON_TYPE = 'application/json';
 const BYTES_TYPE = 'application/octet-stream';
 
 /* How much may pass through at the same time. Measured: an item that is only stored takes about 3 times its size in memory,
-   one that is also checked and encrypted here about 6 times. So the second counts double, and all of it fits in 2 GB. */
-const MAX_BUSY_BYTES = 400 * 1024 * 1024;
+   one that is also checked and encrypted here about 6 times. So the second counts double, and all of it fits in 4 GB. */
+const MAX_BUSY_BYTES = 850 * 1024 * 1024;
 const PACKING = 2;
+
+/* These keep one visitor from using up what is there for everyone, and one day from using up the month (see budget.mjs).
+   Small items don't count for the day. */
+const GB = 1024 ** 3;
+const DAY = 24 * 60 * 60 * 1000;
+const SMALL = 1024 * 1024;
 
 const FORM_ROOM = 64 * 1024; // what a form adds around the file in it
 
@@ -40,24 +48,38 @@ const SECURITY_HEADERS = {
 export function createApp({
   store, baseUrl, name = 'Share and gone', version, source, now = Date.now,
   ttlMs = 60 * 60 * 1000, maxBytes = MAX_BYTES, maxBusyBytes = MAX_BUSY_BYTES, sendsPerMinute = 30, looksPerMinute = 1200,
+  bytesPerHour = GB, bytesPerDay = 10 * GB, stops, http2 = false,
 }) {
   const pages = createPages({ name, origin: baseUrl ?? '', version, source });
-  const limit = perMinute(now);
+  const limit = counter(now, 60_000);
+  const limitPerHour = counter(now, 60 * 60_000);
+  const budget = createBudget({ store, now, stops });
   const withRoom = roomFor(maxBusyBytes);
-  const origin = (req) => baseUrl || `http://${req.headers.host}`;
+  const origin = (req) => baseUrl || `http://${hostOf(req)}`;
 
   /* ---------------------------------------------------------------- sending */
 
   /** Reads what is sent, within the limits for size, number and memory, and gives it to `work`. */
-  function receive(req, max, work, weight = 1) {
+  async function receive(req, max, work, weight = 1) {
     limit(req, 'send', sendsPerMinute);
     const length = Number(req.headers['content-length']);
+    await budget.settle();
+    budget.check(length <= SMALL ? 'send' : 'large'); // before it all comes in
     // Without a length it could be anything, so count the maximum.
-    return withRoom(weight * (length >= 0 ? Math.min(length, max) : max), async () => work(await bodyOf(req, max)));
+    return withRoom(weight * (length >= 0 ? Math.min(length, max) : max), async () => {
+      const body = await bodyOf(req, max);
+      limitPerHour(req, 'bytes', bytesPerHour, body.length);
+      return work(body);
+    });
   }
 
   async function keep({ id, label, sealed }) {
     const expires = now() + ttlMs;
+    if (sealed.length > SMALL) {
+      const day = Math.floor(now() / DAY);
+      if (await store.addUp(`bytes-${day}`, sealed.length, (day + 1) * DAY) > bytesPerDay) throw new Refused(507);
+    }
+    budget.item(sealed.length);
     await store.put(id, sealed, { label, size: sealed.length, expires });
     return expires;
   }
@@ -126,6 +148,8 @@ export function createApp({
     if (!isToken(nonce)) throw new Refused(400, 'Reload the page and try again.');
     const waiting = await store.info(id);
     if (!waiting) throw new Refused(410);
+    // The first time was paid for when it was sent.
+    if (waiting.claim === nonce) { budget.check('all'); budget.item(waiting.size); }
     await withRoom(waiting.size, async () => {
       const got = await store.claim(id, nonce, now());
       if (!got) throw new Refused(410);
@@ -166,11 +190,13 @@ export function createApp({
   async function handle(req, res) {
     if (!URL.canParse(req.url, 'http://x')) throw new Refused(400, 'That address could not be read.');
     const { pathname, search } = new URL(req.url, 'http://x');
+    await budget.settle().catch(logError); // does nothing most of the time, and a page doesn't have to fail for it
+    if (pathname !== '/api/take' && pathname !== '/api/sweep') budget.check('all');
     const route = ROUTES[`${req.method} ${pathname}`];
     if (route) return route(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new Refused(404, 'Not found.');
     // One address for everyone: www and the old address lead to the main one. Browsers carry the part after # along.
-    if (isPage(pathname) && baseUrl && req.headers.host !== new URL(baseUrl).host) return redirect(res, baseUrl + pathname + search);
+    if (isPage(pathname) && baseUrl && hostOf(req) !== new URL(baseUrl).host) return redirect(res, baseUrl + pathname + search);
 
     const page = await pages.get(pathname);
     if (page.download) res.setHeader('Content-Disposition', `attachment; filename="${page.download}"`);
@@ -179,32 +205,56 @@ export function createApp({
   }
 
   async function explain(e, req, res) {
-    if (req.destroyed && !req.complete) return res.destroy(); // the visitor hung up: nobody to answer, nothing wrong here
+    if (req.destroyed && !req.complete) return hangUp(res); // the visitor hung up: nobody to answer, nothing wrong here
     if (!(e instanceof Refused)) logError(e);
-    // Browsers only read an answer once their upload is through, so let the rest run past, unkept. Cloud Run stops it at 32 MB.
-    if (!req.complete) req.resume();
-    if (res.headersSent) return res.destroy();
+    // Browsers only read an answer once their upload is through, so let the rest run past, unkept. But not forever.
+    if (!req.complete) {
+      let left = 2 * maxBytes;
+      req.on('data', (part) => { left -= part.length; if (left < 0) hangUp(res); });
+      req.resume();
+    }
+    if (res.headersSent) return hangUp(res);
     const { status, message } = e instanceof Refused ? e : { status: 500, message: PROBLEMS[500] };
     // Someone who mistypes an address sees a page, not a line of code.
     if (status === 404 && req.method === 'GET' && /text\/html/.test(req.headers.accept ?? '')) {
       const page = await pages.missing();
       return send(res, 404, page.content, page.type);
     }
+    if (status === 509 && req.method === 'GET') return send(res, 509, message, 'text/plain; charset=utf-8'); // instead of a page, which costs more
     json(res, { error: message }, status);
   }
 
-  const server = createServer(async (req, res) => {
+  async function answer(req, res) {
+    const over = budget.request();
+    res.once('close', () => {
+      over();
+      if (req.url !== '/api/take') budget.traffic(Number(res.getHeader('Content-Length')) || 0); // items are counted when sent
+    });
     for (const [header, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(header, value);
     if (baseUrl?.startsWith('https:')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try { await handle(req, res); }
     catch (e) { await explain(e, req, res); }
-  });
-  server.requestTimeout = 280_000; // a slow phone may take minutes for a large file; Cloud Run itself stops at 300 seconds
+  }
+
+  /* Over HTTP/1 Cloud Run takes no more than 32 MB at once, over HTTP/2 there is no such limit. Google's front end then speaks
+     HTTP/2 with this server, whatever the visitor uses. Browsers can't do that without https, so locally it stays HTTP/1. */
+  if (http2) {
+    const server = createHttp2Server({ settings: { initialWindowSize: 1024 * 1024 }, maxSessionMemory: 1024 }, answer); // the last in MB, for all visitors on one connection
+    server.on('session', (session) => session.setLocalWindowSize(16 * 1024 * 1024)); // or large uploads wait for permission all the time
+    return server;
+  }
+  const server = createServer(answer);
+  server.requestTimeout = 880_000; // a slow phone may take minutes for a large file; Cloud Run itself stops at 900 seconds
   server.headersTimeout = 20_000;
   return server;
 }
 
 /* ------------------------------------------------------------------ helpers */
+
+const hostOf = (req) => req.headers.host ?? req.authority; // the second is its name in HTTP/2
+
+/** Ends the connection, or in HTTP/2 only this one request on it. */
+const hangUp = (res) => (res.stream ?? res).destroy();
 
 async function bodyOf(req, max) {
   if (Number(req.headers['content-length']) > max) throw new Refused(413);

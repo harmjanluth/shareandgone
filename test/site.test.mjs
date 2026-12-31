@@ -73,8 +73,8 @@ test('the iPhone shortcut never opens an answer that is no address, and says whe
   names.forEach((name, i) => { if (name === 'downloadurl') assert.deepEqual(names.slice(i + 1, i + 8), ['text.match', 'conditional', 'openurl', 'exit', 'conditional', 'openurl', 'exit']); });
   for (const problem of [413, 502]) assert.ok(JSON.stringify(steps).includes(`https://x.example/?problem=${problem}`));
   const tooBig = new RegExp(steps.map((s) => s.WFWorkflowActionParameters.WFMatchTextPattern).find((p) => p?.includes('M[Bo]')), 'i');
-  for (const size of ['32 MB', '45,3 MB', '120.5 Mo', '1,2 GB', '1 GB']) assert.match(size, tooBig);
-  for (const size of ['31,9 MB', '3 MB', '940 KB', '3,45 MB', '']) assert.doesNotMatch(size, tooBig);
+  for (const size of ['105 MB', '145,3 MB', '220.5 Mo', '1,2 GB', '1 GB']) assert.match(size, tooBig);
+  for (const size of ['104,9 MB', '99 MB', '3 MB', '940 KB', '3,45 MB', '']) assert.doesNotMatch(size, tooBig);
 });
 
 test('borrowed code is exactly what its makers published', async () => {
