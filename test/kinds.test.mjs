@@ -55,6 +55,16 @@ test('documents and images are recognised by what is inside', () => {
   assert.equal(identify(Buffer.from('BMW is a car, not a picture at all'), '').kind, 'text');
 });
 
+test('videos are taken, sound and films that few devices play are not', () => {
+  const film = (brand) => bin(`\0\0\0\x14ftyp${brand}\0\0\0\0${brand}`);
+  assert.equal(ext(film('qt  '), 'IMG_1.MOV'), 'mov');
+  assert.equal(ext(film('mp42'), 'a.exe'), 'mp4');
+  assert.equal(ext(film('M4V '), 'a.m4v'), 'm4v');
+  assert.equal(ext(bin('\x1aE\xdf\xa3\x9fB\x82\x84webm\0')), 'webm');
+  assert.equal(identify(film('isom')).type, 'video/mp4');
+  for (const other of [film('M4A '), film('evil'), bin('\x1aE\xdf\xa3\xa3B\x82\x88matroska\0')]) assert.equal(identify(other, 'a.mp4'), null);
+});
+
 test('nothing that can run gets through, whatever it is called', () => {
   for (const name of ['', 'a.exe', 'a.pdf', 'a.docx', 'a.jpg', 'a.csv']) {
     for (const b of [bin('MZ\x90\0\x03\xff'), bin('\x7fELF\x02\x01\0\xff'), bin('\xcf\xfa\xed\xfe\x07\0'), bin('Rar!\x1a\x07\0'), bin('7z\xbc\xaf\x27\x1c\0'),

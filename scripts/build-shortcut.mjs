@@ -4,18 +4,21 @@
    every time, so the result is kept in git, next to this source.
 
    Shortcuts can't encrypt. So links and texts are put behind the # of our own page, which encrypts them in the browser.
-   Photos and files don't fit there: they go to /api/drop, and the server encrypts them. */
+   Photos, videos and files don't fit there: they go to /api/drop, and the server encrypts them. */
 
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCUMENTS, IMAGES, ORIGINALS, PICTURES } from '../public/shared/kinds/types.js';
+import { DOCUMENTS, IMAGES, ORIGINALS, PICTURES, VIDEOS } from '../public/shared/kinds/types.js';
 
 const OUT = fileURLToPath(new URL('../public/send.shortcut', import.meta.url));
 const LONGEST_IN_ADDRESS = 20_000; // characters; browsers take more, but not all of them take much more
 const LINK = '^\\s*https?://\\S+\\s*$';
+/* From 32 MB, which never gets through, so that nobody waits for that upload. Shortcuts writes a size as "45.3 MB", with a comma
+   or "Mo" in some languages. A size written in another way doesn't match, and then the answer of the server decides. */
+const TOO_BIG = '^\\s*((3[2-9]|[4-9]\\d|\\d{3,})([.,]\\d+)?\\s*M[Bo]|\\d+([.,]\\d+)?\\s*[GT][Bo])\\s*$';
 const isOneOf = (extensions) => `^\\.?(${extensions.join('|')})$`;
 
 /* ------------------------------------------- writing in Apple's file format */
@@ -77,15 +80,18 @@ function sendInAddress(base, value) {
 function upload(base, content, name) {
   step('setvariable', { WFVariableName: 'Content', WFInput: content });
   const header = name && { WFItemType: 0, WFKey: words`X-Name`, WFValue: words`${encoded(name)}` };
-  openAndStop(step('downloadurl', {
+  const answer = step('downloadurl', {
     WFURL: `${base}/api/drop`, WFHTTPMethod: 'POST', WFHTTPBodyType: 'File',
     WFRequestVariable: variable({ Type: 'Variable', VariableName: 'Content' }),
     ...(header && { ShowHeaders: true, WFHTTPHeaders: { Value: { WFDictionaryFieldValueItems: [header] }, WFSerializationType: 'WFDictionaryFieldValue' } }),
-  }, 'Contents of URL'));
+  }, 'Contents of URL');
+  // Google itself refuses what is far too big, without an address in its answer. Opening that gives a riddle about an empty URL.
+  when(matches(LINK, answer), () => openAndStop(answer));
+  openAndStop(`${base}/?problem=502`);
 }
 
 /* Never ask Shortcuts for "images" to find out whether something is one: it draws a picture of any text, and of the page
-   behind any link. So pictures and documents are recognised by their file extension, and everything else stays text. */
+   behind any link. So pictures, videos and documents are recognised by their file extension, and everything else stays text. */
 function writeSteps(base) {
   // Links first. Apps may put a title before the link or a picture after it, so look at both ends.
   for (const end of ['First Item', 'Last Item']) {
@@ -96,7 +102,8 @@ function writeSteps(base) {
   const item = itemOf('First Item');
   const extension = detail(item, 'File Extension');
 
-  when(matches(isOneOf([...DOCUMENTS, ...ORIGINALS]), extension), () => {
+  when(matches(isOneOf([...DOCUMENTS, ...ORIGINALS, ...VIDEOS]), extension), () => {
+    when(matches(TOO_BIG, detail(item, 'File Size')), () => openAndStop(`${base}/?problem=413`));
     upload(base, item, compose(words`${detail(item, 'Name')}.${extension}`));
   });
 
@@ -129,7 +136,7 @@ export function buildShortcut(base, name) {
     WFWorkflowTypes: ['ActionExtension'], // the Share menu
     // The order decides. A browser shares one thing that is both a link and a preview picture, and the first match here wins.
     // No web pages: Safari would hand over the text of the page instead of its address.
-    WFWorkflowInputContentItemClasses: ['URL', 'PDF', 'String', 'RichText', 'Image', 'GenericFile'].map((type) => `WF${type}ContentItem`),
+    WFWorkflowInputContentItemClasses: ['URL', 'PDF', 'String', 'RichText', 'Image', 'AVAsset', 'GenericFile'].map((type) => `WF${type}ContentItem`),
     WFWorkflowOutputContentItemClasses: [],
     WFWorkflowHasShortcutInputVariables: true,
     WFWorkflowNoInputBehavior: { Name: 'WFWorkflowNoInputBehaviorGetClipboard', Parameters: {} }, // tapped by itself: use the clipboard

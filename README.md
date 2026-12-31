@@ -1,6 +1,6 @@
 # Share and gone
 
-Send text, an image or a document, get a QR code, one person picks it up, then it is deleted. It runs at
+Send text, an image, a short video or a document, get a QR code, one person picks it up, then it is deleted. It runs at
 [shareandgone.com](https://shareandgone.com).
 
 This page explains how it works, what you have to trust, and how to check that yourself.
@@ -22,7 +22,7 @@ The encryption is AES-256-GCM, with a key derived by HKDF-SHA-256, using the Web
 | The website | the browser |
 | Android's Share menu | the phone, in the [service worker](public/sw.js) |
 | iPhone's Share menu: links and texts up to 20,000 characters | the browser, which the shortcut opens |
-| iPhone's Share menu: photos, files and longer texts | **the server**, on arrival, because Apple's Shortcuts can't encrypt |
+| iPhone's Share menu: photos, videos, files and longer texts | **the server**, on arrival, because Apple's Shortcuts can't encrypt |
 
 There is one more exception: an app that was installed on Android before the service worker existed uses the server too, until it
 has been opened once.

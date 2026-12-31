@@ -32,7 +32,7 @@ async function look() {
     offer = offerFor(label, device);
     if (label.kind === 'text') title('Some text for you', 'You can copy it once. Then it’s deleted from the server.');
     else if (offer.main === 'copy') title('An image for you', 'You can copy or save it once. Then it’s deleted from the server.');
-    else title(label.kind === 'image' ? 'An image for you' : 'A file for you', `${label.name} (${size(label.size)}). You can pick it up once. Then it’s deleted from the server. Only open files from someone you know.`);
+    else title(label.kind === 'image' ? 'An image for you' : offer.play ? 'A video for you' : 'A file for you', `${label.name} (${size(label.size)}). You can pick it up once. Then it’s deleted from the server. Only open files from someone you know.`);
     $('copy').textContent = offer.verb;
     $('copy').hidden = false;
   } catch (e) {
@@ -100,6 +100,8 @@ async function show() {
   } else if (offer.draw) {
     drawn = await draw();
     if (drawn) $('got').replaceChildren(drawn);
+  } else if (offer.play) {
+    $('got').replaceChildren(player());
   }
   $('got').hidden = !$('got').hasChildNodes();
   if (offer.open) offerOpen(offer.open, url);
@@ -138,6 +140,16 @@ async function draw() {
   img.alt = 'The image you received';
   img.src = url;
   return img.decode().then(() => img, () => undefined);
+}
+
+/** A player, which goes away again when this browser can't play the video. Then it is only saved. */
+function player() {
+  const video = document.createElement('video');
+  Object.assign(video, { controls: true, playsInline: true, preload: 'metadata', src: url });
+  const hide = () => { $('got').hidden = true; };
+  video.onerror = hide;
+  video.onloadedmetadata = () => { if (!video.videoWidth) hide(); }; // it only knows the sound
+  return video;
 }
 
 // Browsers only take PNG on the clipboard, so other images are redrawn first.

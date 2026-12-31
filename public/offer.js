@@ -4,11 +4,12 @@
      png jpg webp avif bmp        show and copy; also save
      gif                          show and save, because a copy would be one still picture
      heic heif tif tiff jxl ico   save; also show and copy when this browser can draw it (Safari draws most of them)
+     mp4 m4v mov webm             save; also play when this browser can, and on phones the share sheet puts it between the photos
      pdf                          save; also open, when this browser has a PDF viewer
      ics vcf                      save; on an iPhone in Safari open instead, straight into Calendar or Contacts
      everything else              save: only its own app can do something with it */
 
-import { ANIMATED, PICTURES } from './shared/kinds/types.js';
+import { ANIMATED, PICTURES, VIDEOS } from './shared/kinds/types.js';
 
 const APPLE_ONLY = 'It opens on an iPhone, iPad or Mac, or at icloud.com.';
 const HEIC = 'It’s a HEIC photo. iPhones, iPads and Macs open it; other devices may need an extra app.';
@@ -26,10 +27,11 @@ export const deviceOf = ({ userAgent, platform, maxTouchPoints, pdfViewerEnabled
   return { ios, adds: ios && /Version\/\S+ .*Safari\//.test(userAgent), pdf: Boolean(pdfViewerEnabled) };
 };
 
-/** Gives { main, verb, draw, open, advice }:
+/** Gives { main, verb, draw, play, open, advice }:
       main    what the big button does: 'copy', 'save' or 'open'
       verb    what it says before the pickup
       draw    try to show it as a picture
+      play    try to show it as a video
       open    the words for opening it in a new tab, if that is of use
       advice  what to do with the saved file */
 export function offerFor({ kind, name }, device) {
@@ -37,12 +39,14 @@ export function offerFor({ kind, name }, device) {
   if (kind === 'text') return { main: 'copy', verb: 'Copy' };
   if (kind === 'image' && !ANIMATED.includes(ext)) return { main: 'copy', verb: 'Copy', draw: true };
   if (ADD[ext] && device.adds) return { main: 'open', verb: 'Get it', open: ADD[ext] };
+  const play = VIDEOS.includes(ext);
   return {
     main: 'save',
     verb: 'Download',
     draw: kind === 'image' || PICTURES.includes(ext),
+    play,
     open: ext === 'pdf' && device.pdf ? 'Open the PDF' : undefined,
-    advice: ADVICE[ext],
+    advice: play && device.ios ? 'To put it in your photos, tap Save or share.' : ADVICE[ext],
   };
 }
 

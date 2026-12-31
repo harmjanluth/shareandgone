@@ -26,7 +26,7 @@ export function identify(bytes, name = '') {
   /** The type the name gives, if it is one of these; else the usual one. */
   const oneOf = (list, usual) => (list.includes(said) ? file(said) : usual ? file(usual) : null);
 
-  for (const look of [picture, document]) {
+  for (const look of [picture, video, document]) {
     const answer = look(bytes, oneOf);
     if (answer !== undefined) return answer; // undefined: not one of mine; null: one of mine, but not a kind we take
   }
@@ -45,13 +45,24 @@ function picture(bytes, oneOf) {
   if (starts('ftyp', 4)) {
     const brands = latin1(bytes, 8, Math.min((bytes[2] << 8) | bytes[3], 256));
     if (/avif|avis/.test(brands)) return image('avif');
-    return /hei[cxms]|hev[cxms]|mif1|msf1/.test(brands) ? oneOf(['heic', 'heif'], 'heic') : null;
+    return /hei[cxms]|hev[cxms]|mif1|msf1/.test(brands) ? oneOf(['heic', 'heif'], 'heic') : undefined;
   }
   if (starts('II*\0') || starts('MM\0*')) return oneOf(['tif', 'tiff', 'dng', 'cr2', 'nef', 'arw'], 'tiff');
   if (starts('8BPS')) return file('psd');
   if (starts('\0\0\0\x0cJXL \r\n\x87\n')) return file('jxl');
   if (starts('\xff\x0a')) return oneOf(['jxl']);
   if (starts('\0\0\x01\0')) return oneOf(['ico']);
+  return undefined;
+}
+
+function video(bytes, oneOf) {
+  if (latin1(bytes, 4, 8) === 'ftyp') {
+    const brand = latin1(bytes, 8, 12);
+    if (brand === 'qt  ') return file('mov');
+    return /^(iso[m2-9]|mp4[12]|avc1|M4V |MSNV|dash)$/.test(brand) ? oneOf(['mp4', 'm4v'], 'mp4') : null; // the rest is sound, or rare
+  }
+  // Matroska files start the same way, but few devices play those.
+  if (latin1(bytes, 0, 4) === '\x1aE\xdf\xa3') return latin1(bytes, 4, 64).includes('webm') ? file('webm') : null;
   return undefined;
 }
 

@@ -37,3 +37,9 @@ test('only a text that is one web link can be opened', () => {
   assert.equal(linkIn(' https://example.com/a\n'), 'https://example.com/a');
   for (const text of ['see https://example.com', 'javascript:alert(1)', 'https://', 'https://a.nl https://b.nl', 'data:text/html,x']) assert.equal(linkIn(text), undefined, text);
 });
+
+test('a video is played and saved, and an iPhone tells how to get it between the photos', () => {
+  assert.ok(offer('mov', android).play && offer('mov', android).main === 'save');
+  assert.match(offer('mov', safari).advice, /photos/);
+  assert.ok(!offer('pdf', safari).play);
+});

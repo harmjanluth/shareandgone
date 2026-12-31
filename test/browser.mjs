@@ -45,6 +45,16 @@ const picture = async (type, width, height) => {
   const url = await sender.evaluate(([t, w, h]) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').fillRect(0, 0, w, h); return c.toDataURL(t); }, [type, width, height]);
   return Buffer.from(url.split(',')[1], 'base64');
 };
+/** A short film, recorded in the browser itself. */
+const video = async () => Buffer.from(await sender.evaluate(async () => {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 48 }), pen = canvas.getContext('2d');
+  const recorder = new MediaRecorder(canvas.captureStream(20), { mimeType: 'video/webm' }), parts = [];
+  recorder.ondataavailable = (e) => parts.push(e.data);
+  recorder.start();
+  for (let i = 0; i < 10; i++) { pen.fillRect(i, i, 9, 9); await new Promise((r) => { setTimeout(r, 50); }); }
+  await new Promise((r) => { recorder.onstop = r; recorder.stop(); });
+  return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+}));
 const step = async (name, work) => { await work(); console.log('✔', name); };
 
 const sender = await person(), receiver = await person(phone), late = await person(phone);
@@ -83,6 +93,17 @@ try {
     assert.deepEqual(await saved('#copy'), { name: 'dans.gif', bytes: gif });
     await receiver.waitForSelector('#got img');
     assert.ok(await receiver.isHidden('#copy-image'));
+  });
+  await step('a video plays on the page and is saved as it was sent', async () => {
+    const film = await video();
+    await arrives('feest.webm', film, 'A video for you');
+    assert.deepEqual(await saved('#copy'), { name: 'feest.webm', bytes: film });
+    await receiver.waitForFunction(() => document.querySelector('#got video')?.videoWidth === 64);
+    assert.ok(await receiver.isVisible('#got video'));
+    // One that this browser can't play is only saved.
+    await arrives('kapot.mov', Buffer.from('\0\0\0\x14ftypqt  \0\0\0\0qt  ', 'latin1'), 'A video for you');
+    assert.equal((await saved('#copy')).name, 'kapot.mov');
+    await receiver.waitForSelector('#got', { state: 'hidden' });
   });
   await step('a link can be opened, a text file keeps its name', async () => {
     const link = await sendText(sender, 'https://example.com/a?b=c');

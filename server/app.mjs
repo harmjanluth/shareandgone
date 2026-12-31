@@ -31,7 +31,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   // The two Tomtally addresses are for counting. The page only accepts the script it knows: see views/parts/counting.html.
-  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://tomtally.com/tomtally.js; connect-src 'self' https://tomtally.com/mark; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://tomtally.com/tomtally.js; connect-src 'self' https://tomtally.com/mark; img-src 'self' blob: data:; media-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
