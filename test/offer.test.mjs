@@ -38,6 +38,13 @@ test('only a text that is one web link can be opened', () => {
   for (const text of ['see https://example.com', 'javascript:alert(1)', 'https://', 'https://a.nl https://b.nl', 'data:text/html,x']) assert.equal(linkIn(text), undefined, text);
 });
 
+test('zip files and apps are saved, each with its own warning', () => {
+  assert.match(offer('zip').care, /inside a zip/);
+  assert.match(offer('apk').care, /Android app/);
+  for (const ext of ['zip', 'apk']) assert.equal(offer(ext).main, 'save');
+  assert.match(offer('pdf').care, /someone you know/);
+});
+
 test('a video is played and saved, and an iPhone tells how to get it between the photos', () => {
   assert.ok(offer('mov', android).play && offer('mov', android).main === 'save');
   assert.match(offer('mov', safari).advice, /photos/);

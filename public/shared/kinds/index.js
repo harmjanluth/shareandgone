@@ -5,8 +5,9 @@
      image  shown and copied
      file   downloaded; ../../offer.js says which ones the receiver can also see or open
 
-   Everything else is refused: programs, archives, Office files from before 2007, and documents that can run something.
-   Code, HTML and SVG arrive as plain text, so nothing here can start by itself.
+   Everything else is refused: programs, other archives than zip, Office files from before 2007, and documents that can run something.
+   Code, HTML and SVG arrive as plain text, so nothing here can start by itself. Zip files and Android apps are taken without
+   looking at what is in them, always end in .zip or .apk, and the receiver is told to be careful.
 
    This runs in the sender's browser, again in the receiver's browser, and on the server for what the iPhone shortcut sends. */
 
@@ -27,7 +28,7 @@ export function identify(bytes, name = '') {
   const oneOf = (list, usual) => (list.includes(said) ? file(said) : usual ? file(usual) : null);
 
   for (const look of [picture, video, document]) {
-    const answer = look(bytes, oneOf);
+    const answer = look(bytes, oneOf, said);
     if (answer !== undefined) return answer; // undefined: not one of mine; null: one of mine, but not a kind we take
   }
   return words(bytes, said, oneOf);
@@ -66,11 +67,11 @@ function video(bytes, oneOf) {
   return undefined;
 }
 
-function document(bytes, oneOf) {
+function document(bytes, oneOf, said) {
   const start = latin1(bytes, 0, 32);
   if (/^\s*%PDF-/.test(start)) return pdfCanRun(bytes) ? ACTIVE : file('pdf');
   if (start.startsWith('\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1')) return OLD_OFFICE;
-  if (start.startsWith('PK\x03\x04')) return checkZip(bytes, oneOf);
+  if (start.startsWith('PK\x03\x04')) return checkZip(bytes, oneOf, said);
   return undefined;
 }
 

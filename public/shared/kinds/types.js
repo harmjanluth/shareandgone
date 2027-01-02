@@ -12,10 +12,12 @@ const byKind = {
   original: ['psd', 'dng', 'cr2', 'nef', 'arw'],
   video: ['mp4', 'm4v', 'mov', 'webm'],
   document: ['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'pages', 'numbers', 'key', 'csv', 'tsv', 'ics', 'vcf'],
+  // Can hold anything, so the receiver gets a warning with these.
+  archive: ['zip', 'apk'],
   text: ['txt', 'md', 'json'],
 };
 
-export const { image: IMAGES, picture: PICTURES, original: ORIGINALS, video: VIDEOS, document: DOCUMENTS, text: TEXTS } = byKind;
+export const { image: IMAGES, picture: PICTURES, original: ORIGINALS, video: VIDEOS, document: DOCUMENTS, archive: ARCHIVES, text: TEXTS } = byKind;
 
 /** Pictures that can move. On a clipboard they would stop. */
 export const ANIMATED = ['gif'];
@@ -26,6 +28,7 @@ const MIME = {
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
   pdf: 'application/pdf', csv: 'text/csv', tsv: 'text/tab-separated-values', ics: 'text/calendar', vcf: 'text/vcard',
   docx: `${MICROSOFT}wordprocessingml.document`, xlsx: `${MICROSOFT}spreadsheetml.sheet`, pptx: `${MICROSOFT}presentationml.presentation`,
+  zip: 'application/zip', apk: 'application/vnd.android.package-archive',
   odt: `${OPEN}text`, ods: `${OPEN}spreadsheet`, odp: `${OPEN}presentation`,
 };
 export const UNKNOWN_TYPE = 'application/octet-stream';
@@ -35,8 +38,8 @@ export const EXTENSIONS = Object.values(byKind).flat().map((ext) => `.${ext}`);
 
 /** Android's share menu looks at these as well. */
 export const MIME_TYPES = [
-  'text/plain', 'image/*', 'text/x-vcard',
-  ...['mp4', 'mov', 'webm', 'pdf', 'csv', 'ics', 'vcf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'].map((ext) => MIME[ext]),
+  'text/plain', 'image/*', 'text/x-vcard', 'application/x-zip-compressed',
+  ...['mp4', 'mov', 'webm', 'pdf', 'csv', 'ics', 'vcf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'zip', 'apk'].map((ext) => MIME[ext]),
 ];
 
 /** The answers of the checks. */

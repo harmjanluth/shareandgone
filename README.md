@@ -1,6 +1,6 @@
 # Share and gone
 
-Send text, an image, a short video or a document, get a QR code, one person picks it up, then it is deleted. It runs at
+Send text, an image, a short video, a document, a zip file or an Android app, get a QR code, one person picks it up, then it is deleted. It runs at
 [shareandgone.com](https://shareandgone.com).
 
 This page explains how it works, what you have to trust, and how to check that yourself.
@@ -34,7 +34,8 @@ has been opened once.
   You can't check from outside that this image is the one running. No website can prove that without special hardware.
 - **Even so, the server sees** when something is sent and picked up, how large it is, and the IP addresses. Logs are kept for one day.
 - **It is not a virus scanner.** The checks in [public/shared/kinds](public/shared/kinds/index.js) refuse programs, archives and
-  documents that can run something, by looking at the bytes. The receiver's browser repeats them, so a sender can't skip them.
+  documents that can run something, by looking at the bytes. Zip files and Android apps (APK) are the exception: they are taken
+  without checking what is in them, and the receiver is warned before the pickup. The receiver's browser repeats them, so a sender can't skip them.
   A PDF with a password can't be looked into.
 
 ## Counting visits

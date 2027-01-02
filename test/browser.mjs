@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { zipSync } from 'fflate';
 import { chromium } from 'playwright-core';
 import { idOf, newToken, seal, toBase64Url } from '../public/shared/crypto.js';
 import { MAX_BYTES } from '../public/shared/problems.js';
@@ -79,6 +80,16 @@ try {
     assert.equal(got.suggestedFilename(), 'Offerte €50.pdf');
     const parts = []; for await (const p of await got.createReadStream()) parts.push(p);
     assert.deepEqual(Buffer.concat(parts), pdf);
+  });
+  await step('a zip and an app are saved as they were sent, with a warning first', async () => {
+    const zip = (names) => Buffer.from(zipSync(Object.fromEntries(names.map((n) => [n, Buffer.from('x')]))));
+    for (const [name, files, care] of [['foto’s.zip', ['a.txt'], /inside a zip file/], ['app.apk', ['AndroidManifest.xml', 'classes.dex'], /Android app/]]) {
+      const bytes = zip(files);
+      await arrives(name, bytes, 'A file for you');
+      assert.match(await receiver.textContent('#lead'), care);
+      if (process.env.SHOTS) await receiver.screenshot({ path: join(process.env.SHOTS, `${name.slice(-3)}.png`) });
+      assert.deepEqual(await saved('#copy'), { name, bytes });
+    }
   });
   await step('a picture is shown whole and on one screen, copied, and saved as it was sent', async () => {
     const photo = await picture('image/webp', 600, 1200);

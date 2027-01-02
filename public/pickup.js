@@ -32,7 +32,7 @@ async function look() {
     offer = offerFor(label, device);
     if (label.kind === 'text') title('Some text for you', 'You can copy it once. Then it’s deleted from the server.');
     else if (offer.main === 'copy') title('An image for you', 'You can copy or save it once. Then it’s deleted from the server.');
-    else title(label.kind === 'image' ? 'An image for you' : offer.play ? 'A video for you' : 'A file for you', `${label.name} (${size(label.size)}). You can pick it up once. Then it’s deleted from the server. Only open files from someone you know.`);
+    else title(label.kind === 'image' ? 'An image for you' : offer.play ? 'A video for you' : 'A file for you', `${label.name} (${size(label.size)}). You can pick it up once. Then it’s deleted from the server. ${offer.care}`);
     about = $('lead').textContent;
     $('copy').textContent = offer.verb;
     $('copy').hidden = false;

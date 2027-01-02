@@ -9,7 +9,7 @@ export const PROBLEMS = {
   404: 'This link is not complete.',
   410: 'This was already picked up, or it expired.',
   413: `That is too big. The limit is ${MAX_SIZE}.`,
-  415: 'That kind of file doesn’t work. Send text, an image, a short video, or a document such as PDF, Word or Excel.',
+  415: 'That kind of file doesn’t work. Send text, an image, a short video, a document such as PDF, Word or Excel, a zip file or an Android app (APK).',
   429: 'That is a lot in a short time. Try again later.',
   500: 'Something went wrong. Try again.',
   502: `It didn’t arrive. It may be too big: the limit is ${MAX_SIZE}. If not, try again.`, // from the iPhone shortcut

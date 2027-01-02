@@ -35,6 +35,7 @@ const word = (more) => packed({ '[Content_Types].xml': '<Types/>', 'word/documen
 const rel = (type, target) => ({ 'word/_rels/settings.xml.rels': `<Relationships><Relationship Id="a" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}" TargetMode="External"/></Relationships>` });
 
 const docx = zip({ '[Content_Types].xml': 'x', 'word/document.xml': 'x' });
+const app = zip({ 'AndroidManifest.xml': 'x', 'classes.dex': 'x' });
 const ext = (b, name) => identify(b, name)?.ext;
 const refused = (b, name) => assert.ok(identify(b, name)?.refused);
 
@@ -68,7 +69,9 @@ test('videos are taken, sound and films that few devices play are not', () => {
 test('nothing that can run gets through, whatever it is called', () => {
   for (const name of ['', 'a.exe', 'a.pdf', 'a.docx', 'a.jpg', 'a.csv']) {
     for (const b of [bin('MZ\x90\0\x03\xff'), bin('\x7fELF\x02\x01\0\xff'), bin('\xcf\xfa\xed\xfe\x07\0'), bin('Rar!\x1a\x07\0'), bin('7z\xbc\xaf\x27\x1c\0'),
-      zip({ 'run.exe': 'MZ' }), zip({ 'AndroidManifest.xml': 'x', 'classes.dex': 'x' }), bin('PK\x03\x04 broken')]) assert.equal(identify(b, name), null, name);
+      bin('PK\x03\x04 broken')]) assert.equal(identify(b, name), null, name);
+    // Without a name these are a zip and an app; under the name of something else they are refused.
+    if (name) for (const b of [zip({ 'run.exe': 'MZ' }), app]) assert.equal(identify(b, name), null, name);
     assert.ok(identify(zip({ '[Content_Types].xml': 'x', 'word/document.xml': 'x', 'word/vbaProject.bin': 'x' }), name).refused);
     assert.ok(identify(zip({ '[Content_Types].xml': 'x', 'word/document.xml': 'x', 'word/embeddings/oleObject1.bin': 'x' }), name).refused);
     assert.ok(identify(bin('\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1\0\0'), name).refused);
@@ -78,6 +81,24 @@ test('nothing that can run gets through, whatever it is called', () => {
   for (const [name, code] of [['a.html', '<script>alert(1)</script>'], ['a.svg', '<svg onload="alert(1)"/>'], ['a.bat', 'del *'], ['a.sh', '#!/bin/sh\nls'], ['a.pdf', 'no pdf']]) {
     assert.deepEqual(identify(Buffer.from(code), name), { kind: 'text', ext: 'txt', type: 'text/plain' });
   }
+});
+
+test('zip files and Android apps are taken, and named after what they are', () => {
+  const plain = zip({ 'map/a.txt': 'x', 'map/run.exe': 'MZ' });
+  for (const name of ['a.zip', 'A.ZIP', 'a.apk', '']) assert.deepEqual(identify(plain, name), { kind: 'file', ext: 'zip', type: 'application/zip' }, name);
+  for (const name of ['a.apk', 'a.zip', '']) assert.deepEqual(identify(app, name), { kind: 'file', ext: 'apk', type: 'application/vnd.android.package-archive' }, name);
+  assert.equal(ext(zip({ 'AndroidManifest.xml': 'x', 'src/Main.java': 'x' }), 'source.zip'), 'zip');
+  for (const name of ['a.jar', 'a.docx', 'a.exe']) assert.equal(identify(plain, name), null, name);
+
+  // Small apps often have names that differ only in capitals, and a zip can have a password.
+  assert.equal(ext(zip({ 'AndroidManifest.xml': 'x', 'classes.dex': 'x', 'res/aB.xml': 'x', 'res/Ab.xml': 'x' }), 'a.apk'), 'apk');
+  const locked = Buffer.from(plain);
+  for (let at = locked.indexOf('PK\x01\x02'); at >= 0; at = locked.indexOf('PK\x01\x02', at + 4)) locked.writeUInt16LE(1, at + 8);
+  assert.equal(ext(locked, 'a.zip'), 'zip');
+
+  // A document stays a document, also when it is called zip.
+  assert.equal(ext(docx, 'a.zip'), 'docx');
+  refused(zip({ '[Content_Types].xml': 'x', 'word/document.xml': 'x', 'word/vbaProject.bin': 'x' }), 'a.zip');
 });
 
 test('names are made safe and tell the truth', () => {
